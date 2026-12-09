@@ -1,0 +1,23 @@
+# Gradle 与构建产物
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+build.log
+
+# 本地环境与密钥
+local.properties
+*.jks
+*.keystore
+
+# IDE 文件
+.idea/
+*.iml
+.DS_Store
+.externalNativeBuild/
+.cxx/

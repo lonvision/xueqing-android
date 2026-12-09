@@ -1,0 +1,236 @@
+package com.example.xueqing
+
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.xueqing.data.AppDao
+import com.example.xueqing.ui.capture.BatchCaptureScreen
+import com.example.xueqing.ui.capture.CaptureHomeScreen
+import com.example.xueqing.ui.reports.ReportDetailScreen
+import com.example.xueqing.ui.reports.ReportsHomeScreen
+import com.example.xueqing.ui.settings.ProviderListScreen
+import com.example.xueqing.ui.settings.SettingsScreen
+import com.example.xueqing.ui.students.ClassListScreen
+import com.example.xueqing.ui.students.StudentDetailScreen
+import com.example.xueqing.ui.students.StudentListScreen
+import com.example.xueqing.ui.submissions.SubmissionDetailScreen
+import com.example.xueqing.ui.theme.XueQingTheme
+
+private data class RootTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+)
+
+private val rootTabs = listOf(
+    RootTab("capture", "拍作业", Icons.Default.CameraAlt),
+    RootTab("classes", "学生", Icons.Default.Groups),
+    RootTab("reports", "报告", Icons.Default.Assessment),
+    RootTab("settings", "设置", Icons.Default.Settings)
+)
+
+/**
+ * 学情助手主 Activity，承载四大功能 Tab 与子页面导航栈。
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val dao = (application as XueQingApplication).database.dao()
+        setContent {
+            XueQingTheme {
+                XueQingRootApp(dao = dao)
+            }
+        }
+    }
+}
+
+@Composable
+private fun XueQingRootApp(dao: AppDao) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = rootTabs.any { it.route == currentRoute }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    rootTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { rootPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = "capture",
+            modifier = if (showBottomBar) {
+                Modifier.padding(bottom = rootPadding.calculateBottomPadding())
+            } else {
+                Modifier
+            }
+        ) {
+            composable("capture") {
+                CaptureHomeScreen(
+                    dao = dao,
+                    onStartBatchCapture = { classId, subject, title ->
+                        val encSub = Uri.encode(subject)
+                        val encTitle = Uri.encode(title)
+                        navController.navigate("batch_capture/$classId?subject=$encSub&title=$encTitle")
+                    },
+                    onOpenSubmission = { subId ->
+                        navController.navigate("submission_detail/$subId")
+                    }
+                )
+            }
+
+            composable(
+                route = "batch_capture/{classId}?subject={subject}&title={title}",
+                arguments = listOf(
+                    navArgument("classId") { type = NavType.LongType },
+                    navArgument("subject") { type = NavType.StringType; defaultValue = "数学" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "日常作业" }
+                )
+            ) { entry ->
+                val classId = entry.arguments?.getLong("classId") ?: 0L
+                val subject = entry.arguments?.getString("subject").orEmpty()
+                val title = entry.arguments?.getString("title").orEmpty()
+                BatchCaptureScreen(
+                    dao = dao,
+                    classGroupId = classId,
+                    subject = subject,
+                    title = title,
+                    onClose = { navController.popBackStack() }
+                )
+            }
+
+            composable("classes") {
+                ClassListScreen(
+                    dao = dao,
+                    onOpenClass = { classId ->
+                        navController.navigate("class_students/$classId")
+                    }
+                )
+            }
+
+            composable(
+                route = "class_students/{classId}",
+                arguments = listOf(navArgument("classId") { type = NavType.LongType })
+            ) { entry ->
+                val classId = entry.arguments?.getLong("classId") ?: 0L
+                StudentListScreen(
+                    dao = dao,
+                    classGroupId = classId,
+                    onBack = { navController.popBackStack() },
+                    onOpenStudent = { studentId ->
+                        navController.navigate("student_detail/$studentId")
+                    }
+                )
+            }
+
+            composable(
+                route = "student_detail/{studentId}",
+                arguments = listOf(navArgument("studentId") { type = NavType.LongType })
+            ) { entry ->
+                val studentId = entry.arguments?.getLong("studentId") ?: 0L
+                StudentDetailScreen(
+                    dao = dao,
+                    studentId = studentId,
+                    onBack = { navController.popBackStack() },
+                    onOpenSubmission = { subId ->
+                        navController.navigate("submission_detail/$subId")
+                    },
+                    onOpenReport = { reportId ->
+                        navController.navigate("report_detail/$reportId")
+                    }
+                )
+            }
+
+            composable(
+                route = "submission_detail/{submissionId}",
+                arguments = listOf(navArgument("submissionId") { type = NavType.LongType })
+            ) { entry ->
+                val submissionId = entry.arguments?.getLong("submissionId") ?: 0L
+                SubmissionDetailScreen(
+                    dao = dao,
+                    submissionId = submissionId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("reports") {
+                ReportsHomeScreen(
+                    dao = dao,
+                    onOpenReport = { reportId ->
+                        navController.navigate("report_detail/$reportId")
+                    }
+                )
+            }
+
+            composable(
+                route = "report_detail/{reportId}",
+                arguments = listOf(navArgument("reportId") { type = NavType.LongType })
+            ) { entry ->
+                val reportId = entry.arguments?.getLong("reportId") ?: 0L
+                ReportDetailScreen(
+                    dao = dao,
+                    reportId = reportId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("settings") {
+                SettingsScreen(
+                    onOpenProviders = {
+                        navController.navigate("providers")
+                    }
+                )
+            }
+
+            composable("providers") {
+                ProviderListScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+    }
+}
