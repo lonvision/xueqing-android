@@ -1,0 +1,88 @@
+name: Build Android APK
+
+# 按需编译 APK 安装包：
+# 1) 在 GitHub 仓库 Actions → Build Android APK → Run workflow 手动运行；或
+# 2) 推送一个 v 开头的标签，例如 git tag v0.2.0 && git push origin v0.2.0
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASS: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "keystore_path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "store_pass=$SECRET_STORE_PASS" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$SECRET_KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_pass=$SECRET_KEY_PASS" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.jks" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias xueqing \
+              -storepass xueqing123 -keypass xueqing123 \
+              -dname "CN=XueQing, O=XueQing, C=CN"
+            echo "keystore_path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+            echo "store_pass=xueqing123" >> "$GITHUB_OUTPUT"
+            echo "key_alias=xueqing" >> "$GITHUB_OUTPUT"
+            echo "key_pass=xueqing123" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Release APK
+        env:
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0' }}
+          SIGNING_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          SIGNING_KEYSTORE_PASSWORD: ${{ steps.signing.outputs.store_pass }}
+          SIGNING_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          SIGNING_KEY_PASSWORD: ${{ steps.signing.outputs.key_pass }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace | tee build.log
+          cp app/build/outputs/apk/release/app-release.apk XueQing.apk
+          ls -lh XueQing.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: XueQing-apk
+          path: XueQing.apk
+          retention-days: 14
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
