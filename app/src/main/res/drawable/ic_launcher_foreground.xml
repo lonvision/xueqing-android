@@ -1,15 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- 作业纸背景 -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,26h40c2.2,0 4,1.8 4,4v48c0,2.2 -1.8,4 -4,4H34c-2.2,0 -4,-1.8 -4,-4V30c0,-2.2 1.8,-4 4,-4z" />
-    <!-- 红色批改对勾 -->
-    <path
-        android:fillColor="#EF4444"
-        android:pathData="M48.5,63.2L39.8,54.5l3.2,-3.2l5.5,5.5l16.5,-16.5l3.2,3.2z" />
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- 缩放至 Android Adaptive Icon 中心 66dp 安全区内，确保圆形/超椭圆/圆角矩形遮罩均完整显示 -->
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="24">
+
+        <!-- 轻柔底部投影层 -->
+        <group android:translateY="16">
+            <path android:fillColor="#38020617" android:pathData="M 236,312 C 236,286 258,268 286,272 C 364,282 434,304 488,344 L 488,748 C 434,708 364,686 286,676 C 258,672 236,652 236,626 Z" />
+            <path android:fillColor="#38020617" android:pathData="M 572.0,492.0 L 572.0,492.0 A 36.0,36.0 0 0 1 608.0,528.0 L 608.0,680.0 A 36.0,36.0 0 0 1 572.0,716.0 L 572.0,716.0 A 36.0,36.0 0 0 1 536.0,680.0 L 536.0,528.0 A 36.0,36.0 0 0 1 572.0,492.0 Z" />
+            <path android:fillColor="#38020617" android:pathData="M 668.0,404.0 L 668.0,404.0 A 36.0,36.0 0 0 1 704.0,440.0 L 704.0,680.0 A 36.0,36.0 0 0 1 668.0,716.0 L 668.0,716.0 A 36.0,36.0 0 0 1 632.0,680.0 L 632.0,440.0 A 36.0,36.0 0 0 1 668.0,404.0 Z" />
+            <path android:fillColor="#38020617" android:pathData="M 764.0,308.0 L 764.0,308.0 A 36.0,36.0 0 0 1 800.0,344.0 L 800.0,680.0 A 36.0,36.0 0 0 1 764.0,716.0 L 764.0,716.0 A 36.0,36.0 0 0 1 728.0,680.0 L 728.0,344.0 A 36.0,36.0 0 0 1 764.0,308.0 Z" />
+        </group>
+
+        <!-- 左侧翻开作业书页 -->
+        <path android:fillColor="#FFF8FAFC" android:pathData="M 236,312 C 236,286 258,268 286,272 C 364,282 434,304 488,344 L 488,748 C 434,708 364,686 286,676 C 258,672 236,652 236,626 Z" />
+        <path android:fillColor="#FFCBD5E1" android:pathData="M 297.0,366.0 L 419.0,366.0 A 11.0,11.0 0 0 1 430.0,377.0 L 430.0,377.0 A 11.0,11.0 0 0 1 419.0,388.0 L 297.0,388.0 A 11.0,11.0 0 0 1 286.0,377.0 L 286.0,377.0 A 11.0,11.0 0 0 1 297.0,366.0 Z" />
+        <path android:fillColor="#FFCBD5E1" android:pathData="M 297.0,424.0 L 391.0,424.0 A 11.0,11.0 0 0 1 402.0,435.0 L 402.0,435.0 A 11.0,11.0 0 0 1 391.0,446.0 L 297.0,446.0 A 11.0,11.0 0 0 1 286.0,435.0 L 286.0,435.0 A 11.0,11.0 0 0 1 297.0,424.0 Z" />
+        <path
+            android:strokeColor="#FFEF4444"
+            android:strokeWidth="18"
+            android:pathData="M 284.0,516.0 A 72.0,34.0 0 1 0 428.0,516.0 A 72.0,34.0 0 1 0 284.0,516.0 Z" />
+        <path android:fillColor="#FFFCA5A5" android:pathData="M 324.0,506.0 L 388.0,506.0 A 10.0,10.0 0 0 1 398.0,516.0 L 398.0,516.0 A 10.0,10.0 0 0 1 388.0,526.0 L 324.0,526.0 A 10.0,10.0 0 0 1 314.0,516.0 L 314.0,516.0 A 10.0,10.0 0 0 1 324.0,506.0 Z" />
+
+        <!-- 右侧三级上升学情周报柱状阶梯 -->
+        <path android:pathData="M 572.0,492.0 L 572.0,492.0 A 36.0,36.0 0 0 1 608.0,528.0 L 608.0,680.0 A 36.0,36.0 0 0 1 572.0,716.0 L 572.0,716.0 A 36.0,36.0 0 0 1 536.0,680.0 L 536.0,528.0 A 36.0,36.0 0 0 1 572.0,492.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="572" android:startY="492" android:endX="572" android:endY="716">
+                    <item android:offset="0.0" android:color="#FF38BDF8" />
+                    <item android:offset="1.0" android:color="#FF0284C7" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M 668.0,404.0 L 668.0,404.0 A 36.0,36.0 0 0 1 704.0,440.0 L 704.0,680.0 A 36.0,36.0 0 0 1 668.0,716.0 L 668.0,716.0 A 36.0,36.0 0 0 1 632.0,680.0 L 632.0,440.0 A 36.0,36.0 0 0 1 668.0,404.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="668" android:startY="404" android:endX="668" android:endY="716">
+                    <item android:offset="0.0" android:color="#FF818CF8" />
+                    <item android:offset="1.0" android:color="#FF4F46E5" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M 764.0,308.0 L 764.0,308.0 A 36.0,36.0 0 0 1 800.0,344.0 L 800.0,680.0 A 36.0,36.0 0 0 1 764.0,716.0 L 764.0,716.0 A 36.0,36.0 0 0 1 728.0,680.0 L 728.0,344.0 A 36.0,36.0 0 0 1 764.0,308.0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="764" android:startY="308" android:endX="764" android:endY="716">
+                    <item android:offset="0.0" android:color="#FFFB7185" />
+                    <item android:offset="1.0" android:color="#FFE11D48" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 顶部 AI 星芒 -->
+        <path android:fillColor="#FFFBBF24" android:pathData="M 512,184 C 520,226 534,240 576,248 C 534,256 520,270 512,312 C 504,270 490,256 448,248 C 490,240 504,226 512,184 Z" />
+    </group>
 </vector>

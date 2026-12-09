@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateY="24">
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="26"
+            android:strokeLineJoin="round"
+            android:pathData="M 236,312 C 236,286 258,268 286,272 C 364,282 434,304 488,344 L 488,748 C 434,708 364,686 286,676 C 258,672 236,652 236,626 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 297.0,366.0 L 419.0,366.0 A 11.0,11.0 0 0 1 430.0,377.0 L 430.0,377.0 A 11.0,11.0 0 0 1 419.0,388.0 L 297.0,388.0 A 11.0,11.0 0 0 1 286.0,377.0 L 286.0,377.0 A 11.0,11.0 0 0 1 297.0,366.0 Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="18"
+            android:pathData="M 284.0,516.0 A 72.0,34.0 0 1 0 428.0,516.0 A 72.0,34.0 0 1 0 284.0,516.0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 572.0,492.0 L 572.0,492.0 A 36.0,36.0 0 0 1 608.0,528.0 L 608.0,680.0 A 36.0,36.0 0 0 1 572.0,716.0 L 572.0,716.0 A 36.0,36.0 0 0 1 536.0,680.0 L 536.0,528.0 A 36.0,36.0 0 0 1 572.0,492.0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 668.0,404.0 L 668.0,404.0 A 36.0,36.0 0 0 1 704.0,440.0 L 704.0,680.0 A 36.0,36.0 0 0 1 668.0,716.0 L 668.0,716.0 A 36.0,36.0 0 0 1 632.0,680.0 L 632.0,440.0 A 36.0,36.0 0 0 1 668.0,404.0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 764.0,308.0 L 764.0,308.0 A 36.0,36.0 0 0 1 800.0,344.0 L 800.0,680.0 A 36.0,36.0 0 0 1 764.0,716.0 L 764.0,716.0 A 36.0,36.0 0 0 1 728.0,680.0 L 728.0,344.0 A 36.0,36.0 0 0 1 764.0,308.0 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 512,184 C 520,226 534,240 576,248 C 534,256 520,270 512,312 C 504,270 490,256 448,248 C 490,240 504,226 512,184 Z" />
+    </group>
+</vector>
