@@ -5,21 +5,22 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -30,6 +31,7 @@ import androidx.navigation.navArgument
 import com.example.xueqing.data.AppDao
 import com.example.xueqing.ui.capture.BatchCaptureScreen
 import com.example.xueqing.ui.capture.CaptureHomeScreen
+import com.example.xueqing.ui.components.FlatIcons
 import com.example.xueqing.ui.reports.ReportDetailScreen
 import com.example.xueqing.ui.reports.ReportsHomeScreen
 import com.example.xueqing.ui.settings.ProviderListScreen
@@ -38,6 +40,7 @@ import com.example.xueqing.ui.students.ClassListScreen
 import com.example.xueqing.ui.students.StudentDetailScreen
 import com.example.xueqing.ui.students.StudentListScreen
 import com.example.xueqing.ui.submissions.SubmissionDetailScreen
+import com.example.xueqing.ui.theme.LocalXueQingColors
 import com.example.xueqing.ui.theme.XueQingTheme
 
 private data class RootTab(
@@ -47,14 +50,14 @@ private data class RootTab(
 )
 
 private val rootTabs = listOf(
-    RootTab("capture", "拍作业", Icons.Default.CameraAlt),
-    RootTab("classes", "学生", Icons.Default.Groups),
-    RootTab("reports", "报告", Icons.Default.Assessment),
-    RootTab("settings", "设置", Icons.Default.Settings)
+    RootTab("capture", "拍作业", FlatIcons.Camera),
+    RootTab("classes", "学生", FlatIcons.Students),
+    RootTab("reports", "报告", FlatIcons.Reports),
+    RootTab("settings", "设置", FlatIcons.Settings)
 )
 
 /**
- * 学情助手主 Activity，承载四大功能 Tab 与子页面导航栈。
+ * 学情助手主 Activity，承载极简扁平化四大功能 Tab 与子页面导航栈。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,30 +74,57 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun XueQingRootApp(dao: AppDao) {
+    val ext = LocalXueQingColors.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = rootTabs.any { it.route == currentRoute }
 
     Scaffold(
+        containerColor = ext.pageBackground,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    rootTabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                Column {
+                    HorizontalDivider(color = ext.subtleBorder, thickness = 1.dp)
+                    NavigationBar(
+                        containerColor = ext.cardBackground,
+                        tonalElevation = 0.dp
+                    ) {
+                        rootTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) }
-                        )
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = ext.chipContent,
+                                    selectedTextColor = ext.chipContent,
+                                    indicatorColor = ext.chipBackground,
+                                    unselectedIconColor = ext.textSecondary,
+                                    unselectedTextColor = ext.textSecondary
+                                )
+                            )
+                        }
                     }
                 }
             }

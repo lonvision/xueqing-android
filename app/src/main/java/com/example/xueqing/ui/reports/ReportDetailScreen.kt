@@ -7,11 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -38,11 +40,14 @@ import androidx.compose.ui.unit.dp
 import com.example.xueqing.data.AppDao
 import com.example.xueqing.service.ReportPdfExporter
 import com.example.xueqing.ui.components.ErrorAlertDialog
+import com.example.xueqing.ui.components.FlatIcons
 import com.example.xueqing.ui.components.ReportContentCard
+import com.example.xueqing.ui.components.XueQingCard
+import com.example.xueqing.ui.theme.LocalXueQingColors
 import kotlinx.coroutines.launch
 
 /**
- * 周报详情页：预览学情周报、支持二次编辑正文、一键渲染导出 PDF 并调用系统分享发给家长。
+ * 周报详情页（暗夜星卷视觉版）：预览周报卡片、二次编辑正文、一键导出高清 PDF 并分享。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +56,7 @@ fun ReportDetailScreen(
     reportId: Long,
     onBack: () -> Unit
 ) {
+    val ext = LocalXueQingColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -72,9 +78,11 @@ fun ReportDetailScreen(
     }
 
     Scaffold(
+        containerColor = ext.pageBackground,
         topBar = {
             TopAppBar(
-                title = { Text(student?.name ?: "学情周报", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ext.pageBackground),
+                title = { Text(student?.name ?: "学情周报", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -96,7 +104,10 @@ fun ReportDetailScreen(
                                 editing = !editing
                             }
                         ) {
-                            Text(if (editing) "完成" else "编辑")
+                            Text(
+                                text = if (editing) "完成" else "编辑",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
 
                         if (!editing) {
@@ -119,7 +130,11 @@ fun ReportDetailScreen(
                                 },
                                 enabled = !sharing
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = "分享 PDF")
+                                Icon(
+                                    imageVector = FlatIcons.Share,
+                                    contentDescription = "分享 PDF",
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -149,18 +164,23 @@ fun ReportDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (editing) {
-                Text(
-                    text = "编辑报告正文",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                OutlinedTextField(
-                    value = draftContent,
-                    onValueChange = { draftContent = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 420.dp)
-                )
+                XueQingCard {
+                    Text(
+                        text = "编辑报告正文",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ext.chipContent
+                    )
+                    OutlinedTextField(
+                        value = draftContent,
+                        onValueChange = { draftContent = it },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp)
+                            .heightIn(min = 420.dp)
+                    )
+                }
             } else {
                 ReportContentCard(
                     report = cur,

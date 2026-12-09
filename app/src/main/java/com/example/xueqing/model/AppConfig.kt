@@ -28,11 +28,14 @@ object AppConfig {
         const val GRADE = "teaching.grade"
         const val AUDIENCE = "report.audience"
         const val AUTO_ANALYZE = "capture.autoAnalyze"
+        const val THEME_MODE = "ui.themeMode"
     }
 
     val defaultErrorTypes: List<String> = listOf(
         "计算错误", "概念不清", "审题错误", "步骤缺失", "书写不规范", "未完成"
     )
+
+    val quickSubjects: List<String> = listOf("数学", "语文", "英语")
 
     private lateinit var prefs: SharedPreferences
 
@@ -51,6 +54,10 @@ object AppConfig {
     private val _errorTypesFlow = MutableStateFlow(defaultErrorTypes)
     val errorTypesFlow: StateFlow<List<String>> = _errorTypesFlow.asStateFlow()
 
+    /** "system" | "light" | "dark" */
+    private val _themeModeFlow = MutableStateFlow("system")
+    val themeModeFlow: StateFlow<String> = _themeModeFlow.asStateFlow()
+
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _defaultSubjectFlow.value = prefs.getString(Keys.DEFAULT_SUBJECT, "数学") ?: "数学"
@@ -58,7 +65,15 @@ object AppConfig {
         _audienceFlow.value = prefs.getString(Keys.AUDIENCE, null)?.trim()?.takeIf { it.isNotEmpty() } ?: "家长"
         _autoAnalyzeFlow.value = prefs.getBoolean(Keys.AUTO_ANALYZE, false)
         _errorTypesFlow.value = loadErrorTypes()
+        _themeModeFlow.value = prefs.getString(Keys.THEME_MODE, "system") ?: "system"
     }
+
+    var themeMode: String
+        get() = _themeModeFlow.value
+        set(value) {
+            _themeModeFlow.value = value
+            if (::prefs.isInitialized) prefs.edit().putString(Keys.THEME_MODE, value).apply()
+        }
 
     var defaultSubject: String
         get() = _defaultSubjectFlow.value

@@ -8,35 +8,30 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,8 +44,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,8 +61,11 @@ import com.example.xueqing.data.sortedForClass
 import com.example.xueqing.model.AppConfig
 import com.example.xueqing.service.AnalysisCoordinator
 import com.example.xueqing.service.ImageStore
-import com.example.xueqing.ui.components.EmptyStateView
 import com.example.xueqing.ui.components.ErrorAlertDialog
+import com.example.xueqing.ui.components.FlatIcons
+import com.example.xueqing.ui.components.PrimaryGradientButton
+import com.example.xueqing.ui.components.StarryHeroCard
+import com.example.xueqing.ui.theme.XueQingTokens
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -75,10 +75,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * 按名单连拍页：一次处理一位学生，支持文档自动寻边多页扫描、系统相机多页连拍、相册多图导入。
- * 保存后自动切换到下一位学生。
+ * 按名单连拍页（深空聚光舞台模式）：
+ * 顶部三色光谱进度条 + 中央聚光大字学生名片 + 底部极简扁平线性图标双层操作区。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchCaptureScreen(
     dao: AppDao,
@@ -103,6 +102,7 @@ fun BatchCaptureScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val currentStudent = students.getOrNull(index)
+    val nextStudent = students.getOrNull(index + 1)
 
     fun commitSavedFileNames(fileNames: List<String>) {
         val student = currentStudent ?: return
@@ -152,7 +152,6 @@ fun BatchCaptureScreen(
         }
     }
 
-    // 1. ML Kit 文档扫描器（自动寻边、裁切、多页）
     val scannerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -180,11 +179,10 @@ fun BatchCaptureScreen(
                 scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
             }
             .addOnFailureListener {
-                errorText = "当前手机不支持 Google 文档扫描组件（可能未安装 Google Play 服务），请使用下方的「相机拍照」或「从相册选择」。"
+                errorText = "当前手机不支持 Google 文档扫描组件（可能未安装 Google Play 服务），请使用下方的「相机连拍」或「相册多选」。"
             }
     }
 
-    // 2. 原生系统相机拍照（兼容所有无 GMS 的国产手机，支持多页追加）
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -219,11 +217,7 @@ fun BatchCaptureScreen(
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
-            startNativeCamera()
-        } else {
-            errorText = "需要相机权限才能拍照录入作业。"
-        }
+        if (granted) startNativeCamera() else errorText = "需要相机权限才能拍照录入作业。"
     }
 
     fun requestAndStartCamera() {
@@ -231,240 +225,389 @@ fun BatchCaptureScreen(
             context,
             Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            startNativeCamera()
-        } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-        }
+        if (granted) startNativeCamera() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    // 3. 系统相册多选导入（最多 10 张）
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(10)
     ) { uris ->
-        if (uris.isNotEmpty()) {
-            saveUrisForCurrentStudent(uris)
-        }
+        if (uris.isNotEmpty()) saveUrisForCurrentStudent(uris)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("$subject · $title", maxLines = 1) },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            if (stagedCameraFiles.isNotEmpty()) {
-                                ImageStore.delete(stagedCameraFiles.toList())
-                                stagedCameraFiles.clear()
-                            }
-                            onClose()
-                        }
-                    ) {
-                        Text("结束")
-                    }
-                }
-            )
-        }
-    ) { innerPadding ->
-        if (students.isEmpty()) {
-            EmptyStateView(
-                icon = Icons.Default.Verified,
-                title = "暂无学生",
-                description = "请先返回添加学生名单",
-                modifier = Modifier.padding(innerPadding)
-            )
-            return@Scaffold
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(XueQingTokens.StarryDeep)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        // 顶栏
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (currentStudent != null) {
-                Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "$subject · $title",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFE2E8F0),
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable {
+                        if (stagedCameraFiles.isNotEmpty()) {
+                            ImageStore.delete(stagedCameraFiles.toList())
+                            stagedCameraFiles.clear()
+                        }
+                        onClose()
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "结束",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
 
+        if (students.isEmpty()) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "当前班级暂无学生",
+                color = Color(0xFF94A3B8),
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+            Spacer(modifier = Modifier.weight(1f))
+        } else if (currentStudent != null) {
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 线性三色光谱连拍进度条
+            val progressFraction = ((index + 1).toFloat() / students.size.toFloat()).coerceIn(0.05f, 1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "班级连拍进度",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF94A3B8),
+                    modifier = Modifier.weight(1f)
+                )
                 Text(
                     text = "${index + 1} / ${students.size}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                    color = Color(0xFFCBD5E1),
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = currentStudent.name,
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 56.sp
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1E293B))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progressFraction)
+                        .clip(CircleShape)
+                        .background(XueQingTokens.ProgressSpectrumBrush)
                 )
-                if (capturedIds.contains(currentStudent.id)) {
-                    Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            // 中央聚光学生名片
+            StarryHeroCard(
+                cornerRadius = 28.dp,
+                borderColor = Color(0x47818CF8),
+                contentPadding = PaddingValues(vertical = 38.dp, horizontal = 24.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val alreadyCaptured = capturedIds.contains(currentStudent.id)
                     Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0x2E10B981))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = Color(0xFF16A34A),
-                            modifier = Modifier.size(18.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF34D399))
                         )
                         Text(
-                            text = "已拍过，再拍会新增一份",
-                            color = Color(0xFF16A34A),
-                            style = MaterialTheme.typography.bodyMedium
+                            text = if (alreadyCaptured) "已拍过，再拍会新增一份" else "当前待拍学生",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF6EE7B7)
                         )
                     }
-                }
 
-                if (stagedCameraFiles.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(16.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
+
+                    Text(
+                        text = currentStudent.name,
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        letterSpacing = 2.sp,
+                        lineHeight = 56.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = if (nextStudent != null) {
+                            "拍完自动切至下一位：${nextStudent.name}"
+                        } else {
+                            "本班最后一位学生"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF94A3B8)
+                    )
+
+                    // 通用相机多页暂存条
+                    if (stagedCameraFiles.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(20.dp))
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .padding(14.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
                                 text = "已拍 ${stagedCameraFiles.size} 页照片",
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedButton(onClick = { requestAndStartCamera() }, enabled = !saving) {
-                                    Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("加拍下一页")
-                                }
-                                Button(
-                                    onClick = { commitSavedFileNames(stagedCameraFiles.toList()) },
-                                    enabled = !saving
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .clickable(enabled = !saving) { requestAndStartCamera() }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
                                 ) {
-                                    Text("保存并下一位")
+                                    Text("加拍下一页", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(XueQingTokens.EmeraldGreen)
+                                        .clickable(enabled = !saving) {
+                                            commitSavedFileNames(stagedCameraFiles.toList())
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                                ) {
+                                    Text(
+                                        "保存并下一位",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(1f))
 
-                Button(
-                    onClick = { launchDocumentScanner() },
-                    enabled = !saving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.DocumentScanner, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("扫描作业（自动裁边/多页）", style = MaterialTheme.typography.titleMedium)
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                FilledTonalButton(
-                    onClick = { requestAndStartCamera() },
-                    enabled = !saving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("相机拍照（通用多页）", style = MaterialTheme.typography.titleSmall)
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedButton(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    enabled = !saving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("从相册选择", style = MaterialTheme.typography.titleSmall)
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(
-                        onClick = {
-                            if (stagedCameraFiles.isNotEmpty()) {
-                                ImageStore.delete(stagedCameraFiles.toList())
-                                stagedCameraFiles.clear()
-                            }
-                            index -= 1
-                        },
-                        enabled = index > 0 && !saving
-                    ) {
-                        Text("上一位")
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(
-                        onClick = {
-                            if (stagedCameraFiles.isNotEmpty()) {
-                                ImageStore.delete(stagedCameraFiles.toList())
-                                stagedCameraFiles.clear()
-                            }
-                            index += 1
-                        },
-                        enabled = !saving
-                    ) {
-                        Text("跳过")
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
+            // 底部双层极简扁平图标操作区
+            PrimaryGradientButton(
+                onClick = { launchDocumentScanner() },
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Icon(
-                    imageVector = Icons.Default.Verified,
+                    imageVector = FlatIcons.Scanner,
                     contentDescription = null,
-                    tint = Color(0xFF16A34A),
-                    modifier = Modifier.size(64.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "全部完成",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "扫描作业（自动裁边 / 多页）",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (autoAnalyze) {
-                        "本次录入 ${capturedIds.size} 份，正在后台 AI 批改"
-                    } else {
-                        "本次录入 ${capturedIds.size} 份，已保存。需要时可在列表里点「AI 批改」"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Button(
-                    onClick = onClose,
-                    shape = RoundedCornerShape(12.dp)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFF1E293B))
+                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(15.dp))
+                        .clickable(enabled = !saving) { requestAndStartCamera() }
+                        .padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("返回")
+                    Icon(
+                        imageVector = FlatIcons.Camera,
+                        contentDescription = null,
+                        tint = Color(0xFFE2E8F0),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "相机连拍",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFF1E293B))
+                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(15.dp))
+                        .clickable(enabled = !saving) {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                        .padding(vertical = 13.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = FlatIcons.PhotoAlbum,
+                        contentDescription = null,
+                        tint = Color(0xFFE2E8F0),
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "相册多选",
+                        color = Color(0xFFE2E8F0),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        if (stagedCameraFiles.isNotEmpty()) {
+                            ImageStore.delete(stagedCameraFiles.toList())
+                            stagedCameraFiles.clear()
+                        }
+                        index -= 1
+                    },
+                    enabled = index > 0 && !saving
+                ) {
+                    Text(
+                        text = "← 上一位",
+                        color = if (index > 0) Color(0xFF94A3B8) else Color(0xFF475569)
+                    )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        if (stagedCameraFiles.isNotEmpty()) {
+                            ImageStore.delete(stagedCameraFiles.toList())
+                            stagedCameraFiles.clear()
+                        }
+                        index += 1
+                    },
+                    enabled = !saving
+                ) {
+                    Text(
+                        text = "跳过此学生 →",
+                        color = Color(0xFFA5B4FC),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+            StarryHeroCard(
+                cornerRadius = 28.dp,
+                contentPadding = PaddingValues(32.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x2E10B981)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = FlatIcons.Sparkle,
+                            contentDescription = null,
+                            tint = Color(0xFF34D399),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Text(
+                        text = "全部完成",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = if (autoAnalyze) {
+                            "本次共录入 ${capturedIds.size} 份，正在后台 AI 批改队列中处理"
+                        } else {
+                            "本次共录入 ${capturedIds.size} 份照片并已保存，需要时可在列表点「AI 批改」"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFCBD5E1),
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PrimaryGradientButton(
+                        onClick = onClose,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("返回拍作业主页", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,16 +32,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.SaveAlt
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -53,9 +48,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,7 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,11 +78,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import com.example.xueqing.data.AppDao
 import com.example.xueqing.data.SubmissionEntity
+import com.example.xueqing.data.accuracy
 import com.example.xueqing.data.imageFileNames
 import com.example.xueqing.data.isGrading
 import com.example.xueqing.data.mistakes
@@ -96,15 +98,22 @@ import com.example.xueqing.service.AnalysisCoordinator
 import com.example.xueqing.service.ImageAnnotator
 import com.example.xueqing.service.ImageStore
 import com.example.xueqing.service.PhotoSaver
+import com.example.xueqing.ui.components.AiGradientButton
 import com.example.xueqing.ui.components.DropdownSelector
 import com.example.xueqing.ui.components.ErrorAlertDialog
+import com.example.xueqing.ui.components.FlatIcons
 import com.example.xueqing.ui.components.StatusBadge
+import com.example.xueqing.ui.components.XueQingCard
+import com.example.xueqing.ui.theme.LocalXueQingColors
+import com.example.xueqing.ui.theme.XueQingTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
- * 作业详情页：查看多页照片、红圈错题标注开关、保存到相册/分享、触发 AI 批改或手动录入、校对错题与评语。
+ * 作业详情页（暗夜星卷视觉版）：
+ * 暗房画框式照片与红圈检视、百分比得分仪表卡、珊瑚红边条错题卡片及极简扁平线性操作图标。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +122,7 @@ fun SubmissionDetailScreen(
     submissionId: Long,
     onBack: () -> Unit
 ) {
+    val ext = LocalXueQingColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -133,7 +143,6 @@ fun SubmissionDetailScreen(
     var pendingSaveBitmaps by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var noticeText by remember { mutableStateOf<String?>(null) }
 
-    // 加载原始照片
     LaunchedEffect(sub?.imageFileNamesJson) {
         val names = sub?.imageFileNames.orEmpty()
         rawImages = withContext(Dispatchers.IO) {
@@ -141,14 +150,10 @@ fun SubmissionDetailScreen(
         }
     }
 
-    // 同步数据库错题列表到本地状态（当 AI 批改完成或首次打开时）
     LaunchedEffect(sub?.id, sub?.statusRaw, sub?.mistakesJson) {
-        if (sub != null) {
-            mistakes = sub.mistakes
-        }
+        if (sub != null) mistakes = sub.mistakes
     }
 
-    // 根据错题坐标实时重绘红圈标注图
     LaunchedEffect(rawImages, mistakes) {
         annotatedImages = withContext(Dispatchers.Default) {
             rawImages.mapIndexed { idx, bmp ->
@@ -160,9 +165,7 @@ fun SubmissionDetailScreen(
     fun persistSubmission(transform: (SubmissionEntity) -> SubmissionEntity) {
         val current = submission ?: return
         val updated = transform(current)
-        scope.launch {
-            dao.updateSubmission(updated)
-        }
+        scope.launch { dao.updateSubmission(updated) }
     }
 
     fun updateMistakes(newList: List<Mistake>) {
@@ -190,11 +193,7 @@ fun SubmissionDetailScreen(
     ) { granted ->
         val list = pendingSaveBitmaps
         pendingSaveBitmaps = emptyList()
-        if (granted) {
-            doSaveBitmaps(list)
-        } else {
-            noticeText = "需要存储权限才能保存图片到相册。"
-        }
+        if (granted) doSaveBitmaps(list) else noticeText = "需要存储权限才能保存图片到相册。"
     }
 
     fun requestSaveBitmaps(list: List<Bitmap>) {
@@ -214,18 +213,7 @@ fun SubmissionDetailScreen(
     }
 
     if (sub == null) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("作业详情") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                        }
-                    }
-                )
-            }
-        ) { innerPadding ->
+        Scaffold(containerColor = ext.pageBackground) { innerPadding ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -246,15 +234,24 @@ fun SubmissionDetailScreen(
     }
     val pagerState = rememberPagerState(pageCount = { displayImages.size.coerceAtLeast(1) })
     val shareTitle = "${student?.name ?: "作业"} ${sub.subject} ${Week.dayLabel(sub.date)}"
+    val headerTitle = listOfNotNull(student?.name?.takeIf { it.isNotBlank() }, "${sub.subject}作业").joinToString(" · ")
 
     Scaffold(
+        containerColor = ext.pageBackground,
         topBar = {
             TopAppBar(
-                title = { Text("${sub.subject} · ${sub.title}", maxLines = 1) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = ext.pageBackground),
+                title = { Text(headerTitle, maxLines = 1, fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
+                },
+                actions = {
+                    StatusBadge(
+                        status = sub.status,
+                        modifier = Modifier.padding(end = 14.dp)
+                    )
                 }
             )
         }
@@ -263,115 +260,154 @@ fun SubmissionDetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 照片轮播 + 红圈开关 + 保存/分享
+            // 1. 暗房画框式照片与红圈检视卡
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        tonalElevation = 1.dp
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(XueQingTokens.StarrySlate)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        // 顶行：页码与红圈开关胶囊
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (displayImages.isEmpty()) {
-                                Text(
-                                    text = "没有找到照片",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(16.dp)
-                                )
-                            } else {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    HorizontalPager(
-                                        state = pagerState,
+                            val totalPages = displayImages.size
+                            Text(
+                                text = if (totalPages > 0) {
+                                    "第 ${pagerState.currentPage + 1} / $totalPages 页 · 点击可放大"
+                                } else {
+                                    "未找到照片"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFFCBD5E1),
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (hasMarks) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (showMarks) Color(0x40F43F5E) else Color.White.copy(alpha = 0.12f)
+                                        )
+                                        .clickable { showMarks = !showMarks }
+                                        .padding(horizontal = 11.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (showMarks) "红圈标注：开" else "红圈标注：关",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showMarks) Color(0xFFFDA4AF) else Color(0xFFCBD5E1)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (displayImages.isNotEmpty()) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(340.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF020617))
+                            ) { page ->
+                                val bmp = displayImages.getOrNull(page)
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "第 ${page + 1} 页",
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(360.dp)
-                                    ) { page ->
-                                        val bmp = displayImages.getOrNull(page)
-                                        if (bmp != null) {
-                                            Image(
-                                                bitmap = bmp.asImageBitmap(),
-                                                contentDescription = "第 ${page + 1} 页",
-                                                contentScale = ContentScale.Fit,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { previewBitmap = bmp }
-                                            )
-                                        }
+                                            .fillMaxSize()
+                                            .clickable { previewBitmap = bmp }
+                                    )
+                                }
+                            }
+
+                            if (displayImages.size > 1) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    repeat(displayImages.size) { i ->
+                                        val active = pagerState.currentPage == i
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(horizontal = 3.dp)
+                                                .size(if (active) 7.dp else 5.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (active) XueQingTokens.NebulaIndigoLight
+                                                    else Color.White.copy(alpha = 0.25f)
+                                                )
+                                        )
                                     }
+                                }
+                            }
+
+                            // 极简扁平线性保存/分享栏
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceAround,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !savingGallery) {
+                                            displayImages.getOrNull(pagerState.currentPage)?.let {
+                                                requestSaveBitmaps(listOf(it))
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = FlatIcons.Download,
+                                        contentDescription = null,
+                                        tint = Color(0xFFCBD5E1),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text("保存本页", style = MaterialTheme.typography.labelMedium, color = Color(0xFFCBD5E1))
                                 }
 
                                 if (displayImages.size > 1) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable(enabled = !savingGallery) { requestSaveBitmaps(displayImages) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        repeat(displayImages.size) { i ->
-                                            val active = pagerState.currentPage == i
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(horizontal = 3.dp)
-                                                    .size(if (active) 8.dp else 6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (active) MaterialTheme.colorScheme.primary
-                                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                                    )
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = FlatIcons.Download,
+                                            contentDescription = null,
+                                            tint = Color(0xFFCBD5E1),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text("全部保存", style = MaterialTheme.typography.labelMedium, color = Color(0xFFCBD5E1))
                                     }
                                 }
-                            }
 
-                            if (hasMarks) {
-                                HorizontalDivider()
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("显示错题圈注", modifier = Modifier.weight(1f))
-                                    Switch(checked = showMarks, onCheckedChange = { showMarks = it })
-                                }
-                            }
-
-                            if (displayImages.isNotEmpty()) {
-                                HorizontalDivider()
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    TextButton(
-                                        onClick = {
-                                            displayImages.getOrNull(pagerState.currentPage)?.let {
-                                                requestSaveBitmaps(listOf(it))
-                                            }
-                                        },
-                                        enabled = !savingGallery
-                                    ) {
-                                        Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("保存本页")
-                                    }
-
-                                    if (displayImages.size > 1) {
-                                        TextButton(
-                                            onClick = { requestSaveBitmaps(displayImages) },
-                                            enabled = !savingGallery
-                                        ) {
-                                            Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("全部保存")
-                                        }
-                                    }
-
-                                    TextButton(
-                                        onClick = {
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !savingGallery) {
                                             displayImages.getOrNull(pagerState.currentPage)?.let { bmp ->
                                                 scope.launch {
                                                     try {
@@ -381,56 +417,43 @@ fun SubmissionDetailScreen(
                                                     }
                                                 }
                                             }
-                                        },
-                                        enabled = !savingGallery
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("分享")
-                                    }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = FlatIcons.Share,
+                                        contentDescription = null,
+                                        tint = Color(0xFFA5B4FC),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        "分享图片",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFA5B4FC)
+                                    )
                                 }
                             }
                         }
                     }
 
                     Text(
-                        text = "${student?.name ?: ""} · ${Week.shortLabel(sub.date)} · 共 ${sub.imageFileNames.size} 页，点图片可放大。" +
-                            if (hasMarks && showMarks) "保存和分享的是圈注后的图片。" else "",
+                        text = "${sub.title} · ${Week.shortLabel(sub.date)}" +
+                            if (hasMarks && showMarks) " · 保存和分享的是圈注后的图片" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                        color = ext.textSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
                 }
             }
 
-            // 2. 批改状态与操作
+            // 2. 批改操作区（未批改/失败/排队时突出展示，已批改时折叠为简洁重批入口）
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        tonalElevation = 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "批改",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StatusBadge(status = sub.status)
-                                Spacer(modifier = Modifier.weight(1f))
-                                if (sub.isGrading) {
-                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                                }
-                            }
-
+                if (sub.status != AnalysisStatus.DONE) {
+                    XueQingCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (sub.status == AnalysisStatus.FAILED && !sub.errorMessage.isNullOrBlank()) {
                                 Text(
                                     text = sub.errorMessage.orEmpty(),
@@ -440,20 +463,15 @@ fun SubmissionDetailScreen(
                             }
 
                             if (!sub.isGrading) {
-                                Button(
-                                    onClick = {
-                                        if (sub.status == AnalysisStatus.DONE) {
-                                            confirmingRegrade = true
-                                        } else {
-                                            AnalysisCoordinator.enqueue(sub.id)
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                                AiGradientButton(onClick = { AnalysisCoordinator.enqueue(sub.id) }) {
+                                    Icon(
+                                        imageVector = FlatIcons.Sparkle,
+                                        contentDescription = null,
+                                        tint = XueQingTokens.StarlightGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(if (sub.status == AnalysisStatus.DONE) "重新 AI 批改" else "AI 批改")
+                                    Text("AI 批改这份作业", color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -468,201 +486,118 @@ fun SubmissionDetailScreen(
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = null)
+                                    Icon(FlatIcons.EditPen, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("手动录入结果")
                                 }
                             }
                         }
                     }
-
-                    if (sub.needsGrading) {
-                        Text(
-                            text = "照片已保存。可以让 AI 批改，也可以自己录入题数、正确数和错题。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
                 }
             }
 
-            // 3. 批改结果校对区
+            // 3. 百分比得分仪表盘卡 + 微调
             if (sub.status == AnalysisStatus.DONE) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        tonalElevation = 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                    XueQingCard {
+                        val pctText = sub.accuracy?.let { String.format(Locale.CHINA, "%.0f%%", it * 100.0) } ?: "-"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "结果",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            StepperRow(
-                                label = "题目数",
-                                value = sub.totalCount,
-                                range = 0..300,
-                                onValueChange = { newTotal ->
-                                    persistSubmission {
-                                        it.copy(
-                                            totalCount = newTotal,
-                                            correctCount = it.correctCount.coerceAtMost(newTotal)
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(XueQingTokens.BarIndigoStart, XueQingTokens.BarIndigoEnd)
                                         )
-                                    }
-                                }
-                            )
-                            HorizontalDivider()
-                            StepperRow(
-                                label = "正确",
-                                value = sub.correctCount,
-                                range = 0..sub.totalCount.coerceAtLeast(0),
-                                onValueChange = { newCorrect ->
-                                    persistSubmission { it.copy(correctCount = newCorrect) }
-                                }
-                            )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = pctText,
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 15.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "本次得分（可微调）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.textSecondary
+                                )
+                                Text(
+                                    text = "正确 ${sub.correctCount} / 共 ${sub.totalCount} 题",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = ext.textPrimary
+                                )
+                            }
+                            TextButton(onClick = { confirmingRegrade = true }) {
+                                Icon(
+                                    imageVector = FlatIcons.Sparkle,
+                                    contentDescription = null,
+                                    tint = ext.chipContent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("重批", color = ext.chipContent, fontWeight = FontWeight.SemiBold)
+                            }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = ext.subtleBorder)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        StepperRow(
+                            label = "题目总数",
+                            value = sub.totalCount,
+                            range = 0..300,
+                            onValueChange = { newTotal ->
+                                persistSubmission {
+                                    it.copy(
+                                        totalCount = newTotal,
+                                        correctCount = it.correctCount.coerceAtMost(newTotal)
+                                    )
+                                }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        StepperRow(
+                            label = "正确题数",
+                            value = sub.correctCount,
+                            range = 0..sub.totalCount.coerceAtLeast(0),
+                            onValueChange = { newCorrect ->
+                                persistSubmission { it.copy(correctCount = newCorrect) }
+                            }
+                        )
                     }
                 }
 
-                // 4. 错题列表与编辑
+                // 4. 珊瑚红左边框错题卡片列表
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        tonalElevation = 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "错题（${mistakes.size}）",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                                text = "错题明细（${mistakes.size}）",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = ext.textSecondary,
+                                modifier = Modifier.weight(1f)
                             )
-
-                            mistakes.forEachIndexed { idx, m ->
-                                val typeOpts = if (m.type.isEmpty() || errorTypes.contains(m.type)) {
-                                    errorTypes
-                                } else {
-                                    errorTypes + m.type
-                                }
-
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            OutlinedTextField(
-                                                value = m.no,
-                                                onValueChange = { v ->
-                                                    val copy = mistakes.toMutableList()
-                                                    copy[idx] = m.copy(no = v)
-                                                    updateMistakes(copy)
-                                                },
-                                                label = { Text("题号") },
-                                                singleLine = true,
-                                                modifier = Modifier.width(92.dp)
-                                            )
-                                            DropdownSelector(
-                                                label = "类型",
-                                                options = typeOpts,
-                                                selected = m.type.ifBlank { typeOpts.firstOrNull() },
-                                                optionLabel = { it },
-                                                onSelect = { selectedType ->
-                                                    val copy = mistakes.toMutableList()
-                                                    copy[idx] = m.copy(type = selectedType)
-                                                    updateMistakes(copy)
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            IconButton(
-                                                onClick = {
-                                                    val copy = mistakes.toMutableList()
-                                                    copy.removeAt(idx)
-                                                    updateMistakes(copy)
-                                                }
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.DeleteOutline,
-                                                    contentDescription = "删除错题",
-                                                    tint = MaterialTheme.colorScheme.error
-                                                )
-                                            }
-                                        }
-
-                                        OutlinedTextField(
-                                            value = m.point,
-                                            onValueChange = { v ->
-                                                val copy = mistakes.toMutableList()
-                                                copy[idx] = m.copy(point = v)
-                                                updateMistakes(copy)
-                                            },
-                                            label = { Text("知识点") },
-                                            singleLine = true,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-
-                                        OutlinedTextField(
-                                            value = m.note,
-                                            onValueChange = { v ->
-                                                val copy = mistakes.toMutableList()
-                                                copy[idx] = m.copy(note = v)
-                                                updateMistakes(copy)
-                                            },
-                                            label = { Text("说明") },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-
-                                        if (m.page != null && m.box != null) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.RadioButtonUnchecked,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "已在第 ${m.page} 页圈出",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                                Spacer(modifier = Modifier.weight(1f))
-                                                TextButton(
-                                                    onClick = {
-                                                        val copy = mistakes.toMutableList()
-                                                        copy[idx] = m.copy(page = null, box = null)
-                                                        updateMistakes(copy)
-                                                    }
-                                                ) {
-                                                    Text("去掉圈注", style = MaterialTheme.typography.labelMedium)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            FilledTonalButton(
+                            TextButton(
                                 onClick = {
                                     val newItem = Mistake(
                                         no = "",
@@ -672,86 +607,241 @@ fun SubmissionDetailScreen(
                                     )
                                     updateMistakes(mistakes + newItem)
                                 },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("添加错题")
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("添加错题", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        mistakes.forEachIndexed { idx, m ->
+                            val typeOpts = if (m.type.isEmpty() || errorTypes.contains(m.type)) {
+                                errorTypes
+                            } else {
+                                errorTypes + m.type
+                            }
+
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = ext.cardBackground,
+                                border = BorderStroke(1.dp, ext.subtleBorder)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .drawBehind {
+                                            drawRect(
+                                                color = Color(0xFFF43F5E),
+                                                topLeft = Offset.Zero,
+                                                size = Size(4.dp.toPx(), size.height)
+                                            )
+                                        }
+                                        .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(XueQingTokens.CrimsonRed)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = if (m.no.isBlank()) "错题" else "第 ${m.no} 题",
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(XueQingTokens.StarlightAmber.copy(alpha = 0.16f))
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = m.type.ifBlank { "未分类" },
+                                                color = XueQingTokens.StarlightAmber,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+
+                                        Spacer(modifier = Modifier.weight(1f))
+
+                                        if (m.page != null && m.box != null) {
+                                            Text(
+                                                text = "去掉圈注",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFFF43F5E),
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        val copy = mistakes.toMutableList()
+                                                        copy[idx] = m.copy(page = null, box = null)
+                                                        updateMistakes(copy)
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                val copy = mistakes.toMutableList()
+                                                copy.removeAt(idx)
+                                                updateMistakes(copy)
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.DeleteOutline,
+                                                contentDescription = "删除错题",
+                                                tint = ext.textSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = m.no,
+                                            onValueChange = { v ->
+                                                val copy = mistakes.toMutableList()
+                                                copy[idx] = m.copy(no = v)
+                                                updateMistakes(copy)
+                                            },
+                                            label = { Text("题号") },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.width(88.dp)
+                                        )
+                                        DropdownSelector(
+                                            label = "错误类型",
+                                            options = typeOpts,
+                                            selected = m.type.ifBlank { typeOpts.firstOrNull() },
+                                            optionLabel = { it },
+                                            onSelect = { selectedType ->
+                                                val copy = mistakes.toMutableList()
+                                                copy[idx] = m.copy(type = selectedType)
+                                                updateMistakes(copy)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    OutlinedTextField(
+                                        value = m.point,
+                                        onValueChange = { v ->
+                                            val copy = mistakes.toMutableList()
+                                            copy[idx] = m.copy(point = v)
+                                            updateMistakes(copy)
+                                        },
+                                        label = { Text("知识点") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    OutlinedTextField(
+                                        value = m.note,
+                                        onValueChange = { v ->
+                                            val copy = mistakes.toMutableList()
+                                            copy[idx] = m.copy(note = v)
+                                            updateMistakes(copy)
+                                        },
+                                        label = { Text("错因说明") },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    if (m.page != null && m.box != null) {
+                                        Text(
+                                            text = "已在第 ${m.page} 页照片圈出位置",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ext.textSecondary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // 5. 评语与人工确认
+                // 5. 评语与人工核对确认
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        tonalElevation = 1.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "评语",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            OutlinedTextField(
-                                value = sub.summary,
-                                onValueChange = { text ->
-                                    persistSubmission { it.copy(summary = text) }
-                                },
-                                placeholder = { Text("输入作业评语") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                    XueQingCard {
+                        Text(
+                            text = "作业评语",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ext.chipContent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = sub.summary,
+                            onValueChange = { text ->
+                                persistSubmission { it.copy(summary = text) }
+                            },
+                            placeholder = { Text("输入面向老师的客观评语") },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            tonalElevation = 1.dp
-                        ) {
+                        XueQingCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "已人工确认",
+                                    text = "已人工核对确认",
                                     style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ext.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Switch(
                                     checked = sub.reviewed,
                                     onCheckedChange = { checked ->
                                         persistSubmission { it.copy(reviewed = checked) }
-                                    }
+                                    },
+                                    colors = SwitchDefaults.colors(
+                                        checkedTrackColor = XueQingTokens.EmeraldGreen,
+                                        checkedThumbColor = Color.White
+                                    )
                                 )
                             }
                         }
                         Text(
-                            text = "AI 可能看错手写内容，建议快速核对后再勾选。",
+                            text = "AI 可能看错手写内容，建议快速核对后再开启确认。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            color = ext.textSecondary,
+                            modifier = Modifier.padding(horizontal = 6.dp)
                         )
                     }
                 }
             }
+
+            item { Spacer(modifier = Modifier.height(12.dp)) }
         }
     }
 
     if (confirmingRegrade) {
         AlertDialog(
             onDismissRequest = { confirmingRegrade = false },
-            title = { Text("重新 AI 批改？") },
+            title = { Text("重新 AI 批改？", fontWeight = FontWeight.Bold) },
             text = { Text("重新 AI 批改会覆盖当前结果（包括你手动改过的内容）。") },
             confirmButton = {
                 TextButton(
@@ -787,36 +877,38 @@ private fun StepperRow(
     range: IntRange,
     onValueChange: (Int) -> Unit
 ) {
+    val ext = LocalXueQingColors.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = "$label：$value",
-            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            fontWeight = FontWeight.SemiBold,
+            color = ext.textPrimary,
             modifier = Modifier.weight(1f)
         )
         FilledTonalButton(
             onClick = { if (value > range.first) onValueChange(value - 1) },
             enabled = value > range.first,
+            shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Icon(Icons.Default.Remove, contentDescription = "减少", modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Remove, contentDescription = "减少", modifier = Modifier.size(16.dp))
         }
         Spacer(modifier = Modifier.width(8.dp))
         FilledTonalButton(
             onClick = { if (value < range.last) onValueChange(value + 1) },
             enabled = value < range.last,
+            shape = RoundedCornerShape(10.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = "增加", modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Add, contentDescription = "增加", modifier = Modifier.size(16.dp))
         }
     }
 }
 
-/**
- * 全屏图片预览：支持双指缩放拖拽与双击放大还原
- */
 @Composable
 private fun FullScreenImagePreview(
     bitmap: Bitmap,
@@ -856,11 +948,7 @@ private fun FullScreenImagePreview(
                         detectTransformGestures { _, pan, zoom, _ ->
                             val newScale = (scale * zoom).coerceIn(1f, 5f)
                             scale = newScale
-                            offset = if (newScale <= 1.01f) {
-                                Offset.Zero
-                            } else {
-                                offset + pan
-                            }
+                            offset = if (newScale <= 1.01f) Offset.Zero else offset + pan
                         }
                     }
                     .graphicsLayer(
