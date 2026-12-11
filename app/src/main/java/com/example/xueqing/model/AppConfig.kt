@@ -29,6 +29,11 @@ object AppConfig {
         const val AUDIENCE = "report.audience"
         const val AUTO_ANALYZE = "capture.autoAnalyze"
         const val THEME_MODE = "ui.themeMode"
+        const val OCR_ENGINE = "ocr.engine"
+        const val SELECTED_CLASS = "ui.selectedClassId"
+        const val SUMMARY_PRESET = "summary.preset"
+        const val SUMMARY_CUSTOM_START = "summary.customStart"
+        const val SUMMARY_CUSTOM_END = "summary.customEnd"
     }
 
     val defaultErrorTypes: List<String> = listOf(
@@ -55,8 +60,22 @@ object AppConfig {
     val errorTypesFlow: StateFlow<List<String>> = _errorTypesFlow.asStateFlow()
 
     /** "system" | "light" | "dark" */
-    private val _themeModeFlow = MutableStateFlow("system")
+    private val _themeModeFlow = MutableStateFlow("dark")
     val themeModeFlow: StateFlow<String> = _themeModeFlow.asStateFlow()
+
+    /** 本机文字识别引擎："system"（ML Kit）| "paddle"（内置 PaddleOCR） */
+    private val _ocrEngineFlow = MutableStateFlow("paddle")
+    val ocrEngineFlow: StateFlow<String> = _ocrEngineFlow.asStateFlow()
+
+    /** 三个主页面共用的当前班级 */
+    private val _selectedClassFlow = MutableStateFlow(0L)
+    val selectedClassFlow: StateFlow<Long> = _selectedClassFlow.asStateFlow()
+
+    /** 「学情」页和学生详情页共用的时间段 */
+    private val _summaryPresetFlow = MutableStateFlow(PeriodPreset.THIS_WEEK)
+    val summaryPresetFlow: StateFlow<PeriodPreset> = _summaryPresetFlow.asStateFlow()
+    private val _customRangeFlow = MutableStateFlow(LocalDate.now().minusDays(13) to LocalDate.now())
+    val customRangeFlow: StateFlow<Pair<LocalDate, LocalDate>> = _customRangeFlow.asStateFlow()
 
     fun init(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -65,8 +84,48 @@ object AppConfig {
         _audienceFlow.value = prefs.getString(Keys.AUDIENCE, null)?.trim()?.takeIf { it.isNotEmpty() } ?: "家长"
         _autoAnalyzeFlow.value = prefs.getBoolean(Keys.AUTO_ANALYZE, false)
         _errorTypesFlow.value = loadErrorTypes()
-        _themeModeFlow.value = prefs.getString(Keys.THEME_MODE, "system") ?: "system"
+        _themeModeFlow.value = prefs.getString(Keys.THEME_MODE, "dark") ?: "dark"
+        _ocrEngineFlow.value = prefs.getString(Keys.OCR_ENGINE, "paddle") ?: "paddle"
+        _selectedClassFlow.value = prefs.getLong(Keys.SELECTED_CLASS, 0L)
+        _summaryPresetFlow.value = PeriodPreset.fromRaw(prefs.getString(Keys.SUMMARY_PRESET, null))
+        val cs = prefs.getLong(Keys.SUMMARY_CUSTOM_START, 0L)
+        val ce = prefs.getLong(Keys.SUMMARY_CUSTOM_END, 0L)
+        if (cs > 0 && ce > 0) _customRangeFlow.value = LocalDate.ofEpochDay(cs) to LocalDate.ofEpochDay(ce)
     }
+
+    var ocrEngine: String
+        get() = _ocrEngineFlow.value
+        set(value) {
+            _ocrEngineFlow.value = value
+            if (::prefs.isInitialized) prefs.edit().putString(Keys.OCR_ENGINE, value).apply()
+        }
+
+    var selectedClassId: Long
+        get() = _selectedClassFlow.value
+        set(value) {
+            _selectedClassFlow.value = value
+            if (::prefs.isInitialized) prefs.edit().putLong(Keys.SELECTED_CLASS, value).apply()
+        }
+
+    var summaryPreset: PeriodPreset
+        get() = _summaryPresetFlow.value
+        set(value) {
+            _summaryPresetFlow.value = value
+            if (::prefs.isInitialized) prefs.edit().putString(Keys.SUMMARY_PRESET, value.raw).apply()
+        }
+
+    fun setCustomRange(first: LocalDate, last: LocalDate) {
+        val (a, b) = if (first <= last) first to last else last to first
+        _customRangeFlow.value = a to b
+        if (::prefs.isInitialized) {
+            prefs.edit().putLong(Keys.SUMMARY_CUSTOM_START, a.toEpochDay())
+                .putLong(Keys.SUMMARY_CUSTOM_END, b.toEpochDay()).apply()
+        }
+    }
+
+    /** 当前选中的学情时间段 */
+    val summaryPeriod: SummaryPeriod
+        get() = _summaryPresetFlow.value.period(_customRangeFlow.value.first, _customRangeFlow.value.second)
 
     var themeMode: String
         get() = _themeModeFlow.value

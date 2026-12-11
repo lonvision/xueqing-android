@@ -28,7 +28,7 @@ jobs:
       - name: Build Signed Release APK
         env:
           APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0' }}
+          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.3.0' }}
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           SIGNING_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}

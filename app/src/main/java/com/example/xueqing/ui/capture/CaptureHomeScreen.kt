@@ -18,15 +18,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,83 +44,82 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.xueqing.data.AppDao
+import com.example.xueqing.data.SubmissionEntity
+import com.example.xueqing.data.imageFileNames
+import com.example.xueqing.data.isGrading
 import com.example.xueqing.data.needsGrading
+import com.example.xueqing.data.sortedForClass
 import com.example.xueqing.data.status
-import com.example.xueqing.model.AIRole
 import com.example.xueqing.model.AnalysisStatus
 import com.example.xueqing.model.AppConfig
-import com.example.xueqing.model.ProviderStore
 import com.example.xueqing.model.Week
 import com.example.xueqing.service.AnalysisCoordinator
-import com.example.xueqing.ui.components.AiGradientButton
+import com.example.xueqing.ui.components.AIStar
+import com.example.xueqing.ui.components.CardHeader
+import com.example.xueqing.ui.components.ClassMenu
 import com.example.xueqing.ui.components.EmptyStateView
 import com.example.xueqing.ui.components.FlatIcons
-import com.example.xueqing.ui.components.PrimaryGradientButton
+import com.example.xueqing.ui.components.GradientButton
+import com.example.xueqing.ui.components.Hue
+import com.example.xueqing.ui.components.PlainCard
+import com.example.xueqing.ui.components.SelectChip
+import com.example.xueqing.ui.components.SpectrumMiniBars
 import com.example.xueqing.ui.components.StarryHeroCard
-import com.example.xueqing.ui.components.SubmissionRowItem
-import com.example.xueqing.ui.components.XueQingCard
+import com.example.xueqing.ui.components.StatusBadge
+import com.example.xueqing.ui.components.SubmissionThumbnail
+import com.example.xueqing.ui.components.TrioBar
+import com.example.xueqing.ui.components.dayWithWeekday
+import com.example.xueqing.ui.components.resolveClass
+import com.example.xueqing.ui.components.timeLabel
 import com.example.xueqing.ui.theme.LocalXueQingColors
 import com.example.xueqing.ui.theme.XueQingTokens
+import kotlin.math.max
 
 /**
- * 「拍作业」主页：暗夜星卷作业录入舱、科目快捷胶囊、极简扁平相机连拍入口与今日列表。
+ * 「今日」首页（与 iOS 版一致）：连拍进度、今天的批改情况、今天录入的作业。
  */
 @Composable
 fun CaptureHomeScreen(
     dao: AppDao,
-    onStartBatchCapture: (classGroupId: Long, subject: String, title: String) -> Unit,
+    onStartBatchCapture: (classGroupId: Long, subject: String, title: String, startIndex: Int) -> Unit,
     onOpenSubmission: (submissionId: Long) -> Unit
 ) {
     val ext = LocalXueQingColors.current
     val classes by dao.observeAllClasses().collectAsState(initial = emptyList())
     val allStudents by dao.observeAllStudents().collectAsState(initial = emptyList())
     val allSubmissions by dao.observeAllSubmissions().collectAsState(initial = emptyList())
-
     val subject by AppConfig.defaultSubjectFlow.collectAsState()
-    val grade by AppConfig.gradeFlow.collectAsState()
     val autoAnalyze by AppConfig.autoAnalyzeFlow.collectAsState()
-    val providers by ProviderStore.providers.collectAsState()
-    val analysisId by ProviderStore.analysisProviderId.collectAsState()
+    val selectedClassId by AppConfig.selectedClassFlow.collectAsState()
 
-    val analysisProvider = remember(providers, analysisId) {
-        ProviderStore.provider(AIRole.ANALYSIS)
-    }
-
-    var selectedClassId by rememberSaveable { mutableStateOf<Long?>(null) }
     var title by rememberSaveable { mutableStateOf("") }
-    var classDropdownOpen by remember { mutableStateOf(false) }
-    var showingCustomSubject by remember { mutableStateOf(false) }
-    var customSubjectDraft by remember { mutableStateOf("") }
+    var showingSettings by remember { mutableStateOf(false) }
 
-    LaunchedEffect(classes) {
-        if (selectedClassId == null || classes.none { it.id == selectedClassId }) {
-            selectedClassId = classes.firstOrNull()?.id
-        }
+    val selectedClass = resolveClass(classes, selectedClassId)
+    val students = remember(allStudents, selectedClass) {
+        allStudents.filter { it.classGroupId == selectedClass?.id }.sortedForClass()
     }
-
-    val selectedClass = classes.firstOrNull { it.id == selectedClassId } ?: classes.firstOrNull()
-    val studentsInClass = remember(allStudents, selectedClass) {
-        selectedClass?.let { group -> allStudents.filter { it.classGroupId == group.id } }.orEmpty()
-    }
-    val studentNameMap = remember(allStudents) {
-        allStudents.associate { it.id to it.name }
-    }
-    val todaySubmissions = remember(allSubmissions) {
-        allSubmissions.filter { Week.isToday(it.date) }
+    val studentIds = remember(students) { students.map { it.id }.toSet() }
+    val names = remember(allStudents) { allStudents.associate { it.id to it.name } }
+    /** 今天录入的、属于当前班级的作业 */
+    val todaySubs = remember(allSubmissions, studentIds) {
+        allSubmissions.filter { Week.isToday(it.date) && it.studentId in studentIds }
     }
     val effectiveTitle = title.trim().ifEmpty { "${Week.dayLabel()}作业" }
-
-    val subjectOptions = remember(subject) {
-        val base = AppConfig.quickSubjects
-        if (subject.isNotBlank() && !base.contains(subject)) base + subject else base
-    }
+    val subj = subject.trim()
+    /** 今天已经拍过当前科目的学生 */
+    val capturedIds = remember(todaySubs, subj) { todaySubs.filter { it.subject == subj }.map { it.studentId }.toSet() }
+    val nextIndex = students.indexOfFirst { it.id !in capturedIds }.takeIf { it >= 0 }
 
     Column(
         modifier = Modifier
@@ -128,395 +127,264 @@ fun CaptureHomeScreen(
             .background(ext.pageBackground)
             .statusBarsPadding()
     ) {
-        // 顶部现代大标题栏
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "拍作业",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ext.textPrimary
-                )
-                val subHeader = buildList {
-                    add(Week.dayLabel())
-                    if (grade.isNotBlank()) add(grade)
-                }.joinToString(" · ")
-                Text(
-                    text = subHeader,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.textSecondary
-                )
-            }
-
-            if (analysisProvider != null) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(ext.chipBackground)
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = FlatIcons.Sparkle,
-                        contentDescription = null,
-                        tint = ext.chipContent,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = if (analysisProvider.isConfigured) "${analysisProvider.name} 视觉" else "待配置 AI",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ext.chipContent
-                    )
-                }
-            }
+            Text("今日", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = ext.textPrimary)
+            Spacer(Modifier.weight(1f))
+            ClassMenu(classes, selectedClassId, onSelect = { AppConfig.selectedClassId = it })
         }
 
         if (classes.isEmpty()) {
-            EmptyStateView(
-                icon = FlatIcons.Students,
-                title = "先添加班级和学生",
-                description = "到「学生」页新建班级并导入名单"
-            )
-        } else {
+            EmptyStateView(icon = FlatIcons.Students, title = "先添加班级和学生", description = "到「学生」页新建班级并导入名单")
+            return@Column
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 图标同款暗夜星卷「作业录入舱」卡片
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StarryHeroCard {
-                        // 顶行：舱标题 + 班级选择胶囊
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = FlatIcons.Sparkle,
-                                    contentDescription = null,
-                                    tint = XueQingTokens.StarlightGold,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "本次作业录入舱",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFFC7D2FE),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(dayWithWeekday(System.currentTimeMillis()), color = ext.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    SpectrumMiniBars(Modifier.height(16.dp))
+                }
+            }
 
-                            Box {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.14f))
-                                        .clickable { classDropdownOpen = true }
-                                        .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${selectedClass?.name ?: "选班级"} · ${studentsInClass.size}人",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = classDropdownOpen,
-                                    onDismissRequest = { classDropdownOpen = false }
-                                ) {
-                                    classes.forEach { group ->
-                                        DropdownMenuItem(
-                                            text = { Text(group.name) },
-                                            onClick = {
-                                                selectedClassId = group.id
-                                                classDropdownOpen = false
-                                            }
-                                        )
-                                    }
-                                }
+            // 主卡片：连拍进度
+            item {
+                val graded = todaySubs.filter { it.status == AnalysisStatus.DONE }
+                val wrong = graded.sumOf { max(it.totalCount - it.correctCount, 0) }
+                val peak = max(max(todaySubs.size, graded.size), max(wrong, 1)).toDouble()
+                StarryHeroCard {
+                    Row(
+                        modifier = Modifier.clip(CircleShape).clickable { showingSettings = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HeroChip(subj.ifEmpty { "未设科目" })
+                        HeroChip(effectiveTitle)
+                        Icon(Icons.Filled.Edit, contentDescription = "修改科目和作业名", tint = Color(0xFFC7D2FE), modifier = Modifier.size(14.dp))
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Column(Modifier.weight(1f)) {
+                            Text("按名单连拍", color = Color(0xFFCBD5E1), style = MaterialTheme.typography.bodyMedium)
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text("${capturedIds.size}", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                                Text(" / ${students.size} 人", color = Color(0xFF94A3B8), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 6.dp))
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // 科目快捷胶囊条
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            subjectOptions.forEach { opt ->
-                                val active = subject == opt
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (active) XueQingTokens.NebulaIndigo
-                                            else Color.White.copy(alpha = 0.10f)
-                                        )
-                                        .clickable { AppConfig.defaultSubject = opt }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp)
-                                ) {
-                                    Text(
-                                        text = opt,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) Color.White else Color(0xFFE2E8F0)
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable {
-                                        customSubjectDraft = subject
-                                        showingCustomSubject = true
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                            ) {
-                                Text(
-                                    text = "+ 自定义",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFCBD5E1)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // 半透明圆角作业标题输入栏
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(Color.White.copy(alpha = 0.09f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(13.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (title.isEmpty()) {
-                                    Text(
-                                        text = "作业名（可选，默认 ${Week.dayLabel()}作业）",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFF94A3B8)
-                                    )
-                                }
-                                BasicTextField(
-                                    value = title,
-                                    onValueChange = { title = it },
-                                    singleLine = true,
-                                    cursorBrush = SolidColor(Color.White),
-                                    textStyle = TextStyle(
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Icon(
-                                imageVector = FlatIcons.EditPen,
-                                contentDescription = null,
-                                tint = Color(0xFF94A3B8),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // 极简扁平相机连拍主按钮
-                        PrimaryGradientButton(
-                            onClick = {
-                                selectedClass?.let { group ->
-                                    onStartBatchCapture(
-                                        group.id,
-                                        subject.trim().ifEmpty { "数学" },
-                                        effectiveTitle
-                                    )
-                                }
-                            },
-                            enabled = studentsInClass.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = FlatIcons.Camera,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "按名单连拍",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TrioBar(todaySubs.size, "已拍", Hue.skyBrush, todaySubs.size / peak)
+                            TrioBar(graded.size, "已批改", Hue.indigoBrush, graded.size / peak)
+                            TrioBar(wrong, "错题", Hue.coralBrush, wrong / peak)
                         }
                     }
-
-                    val footerText = when {
-                        studentsInClass.isEmpty() -> "当前班级还没有学生，请先到「学生」页添加或导入名单。"
-                        autoAnalyze -> "按学生顺序依次扫描，拍完一位自动切到下一位，拍完后自动 AI 批改。"
-                        else -> "按学生顺序依次扫描，拍完一位自动切到下一位。拍完只保存照片，需要时再点「AI 批改」。"
+                    Spacer(Modifier.height(14.dp))
+                    val buttonTitle = when {
+                        students.isEmpty() -> "班级里还没有学生"
+                        nextIndex == null -> "全部拍完 · 再拍一轮"
+                        capturedIds.isEmpty() -> "开始连拍"
+                        else -> "继续连拍 · 从「${students[nextIndex].name}」开始"
                     }
+                    GradientButton(
+                        text = buttonTitle,
+                        icon = Icons.Filled.PhotoCamera,
+                        enabled = students.isNotEmpty() && selectedClass != null,
+                        onClick = {
+                            val group = selectedClass ?: return@GradientButton
+                            onStartBatchCapture(group.id, subj.ifEmpty { "数学" }, effectiveTitle, nextIndex ?: 0)
+                        }
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        text = footerText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ext.textSecondary,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        if (autoAnalyze) "拍完一位自动切到下一位，并在后台 AI 批改。" else "拍完一位自动切到下一位，照片先保存，需要时再 AI 批改。",
+                        color = Color(0xFFC7D2FE),
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
 
-            // 2. 今日已录入头部与 AI 一键排队横幅
+            // 待批改提示
             item {
-                val gradedCount = todaySubmissions.count { it.status == AnalysisStatus.DONE }
-                val ungraded = todaySubmissions.filter { it.needsGrading }
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val ungraded = todaySubs.filter { it.needsGrading }
+                val grading = todaySubs.count { it.isGrading }
+                if (ungraded.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(ext.cardBackground)
+                            .border(1.dp, XueQingTokens.StarlightGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        AIStar(size = 22.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text("${ungraded.size} 份作业等待批改", fontWeight = FontWeight.Bold, color = ext.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text("AI 会在照片上圈出错题", color = ext.textSecondary, style = MaterialTheme.typography.labelMedium)
+                        }
                         Text(
-                            text = "今天已录入 ${todaySubmissions.size} 份",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ext.textSecondary,
-                            modifier = Modifier.weight(1f)
+                            "AI 批改",
+                            color = Color(0xFF1C1917),
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(XueQingTokens.StarlightGold)
+                                .clickable { AnalysisCoordinator.enqueueAll(ungraded) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
                         )
-                        if (todaySubmissions.isNotEmpty()) {
-                            Text(
-                                text = "$gradedCount 已批 · ${ungraded.size} 待批",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.textSecondary
-                            )
-                        }
                     }
-
-                    if (ungraded.isNotEmpty()) {
-                        AiGradientButton(
-                            onClick = { AnalysisCoordinator.enqueueAll(ungraded) },
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = FlatIcons.Sparkle,
-                                    contentDescription = null,
-                                    tint = XueQingTokens.StarlightGold,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "AI 批改未批改（${ungraded.size} 份）",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.22f))
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = "一键排队",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                } else if (grading > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Hue.indigo.copy(alpha = 0.14f))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("AI 正在批改 $grading 份作业…", color = ext.textPrimary, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
 
-            // 3. 今日作业列表
-            if (todaySubmissions.isNotEmpty()) {
-                item {
-                    XueQingCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        todaySubmissions.forEachIndexed { idx, sub ->
-                            SubmissionRowItem(
-                                submission = sub,
-                                studentName = studentNameMap[sub.studentId],
-                                showStudent = true,
-                                onClick = { onOpenSubmission(sub.id) }
-                            )
-                            if (idx < todaySubmissions.lastIndex) {
-                                HorizontalDivider(
-                                    color = ext.subtleBorder,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
-                                )
-                            }
-                        }
+            // 今天的作业
+            item {
+                PlainCard(padding = 0.dp) {
+                    Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        CardHeader("今天已录入", "${todaySubs.size} 份")
+                    }
+                    if (todaySubs.isEmpty()) {
+                        Text(
+                            "还没有录入作业，点上面的按钮开始连拍。",
+                            color = ext.textSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                        )
+                    }
+                    todaySubs.forEach { sub ->
+                        HorizontalDivider(color = ext.subtleBorder, modifier = Modifier.padding(start = 66.dp))
+                        TodayRow(sub, names[sub.studentId] ?: "未知学生") { onOpenSubmission(sub.id) }
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(8.dp)) }
-        }
         }
     }
 
-    if (showingCustomSubject) {
-        AlertDialog(
-            onDismissRequest = { showingCustomSubject = false },
-            title = { Text("自定义科目", fontWeight = FontWeight.Bold) },
-            text = {
+    if (showingSettings) {
+        AssignmentDialog(
+            subject = subject,
+            title = title,
+            onDone = { s, t ->
+                AppConfig.defaultSubject = s.trim().ifEmpty { "数学" }
+                title = t
+                showingSettings = false
+            },
+            onDismiss = { showingSettings = false }
+        )
+    }
+}
+
+@Composable
+private fun HeroChip(text: String) {
+    Text(
+        text,
+        color = Color(0xFFE0E7FF),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color(0x38818CF8))
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun TodayRow(submission: SubmissionEntity, name: String, onClick: () -> Unit) {
+    val ext = LocalXueQingColors.current
+    val wrong = if (submission.status == AnalysisStatus.DONE) max(submission.totalCount - submission.correctCount, 0) else 0
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SubmissionThumbnail(
+            submission.imageFileNames.firstOrNull(),
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                if (wrong > 0) {
+                    // 缩略图上的红圈
+                    val w = 28.dp.toPx()
+                    val h = 11.dp.toPx()
+                    drawOval(
+                        color = XueQingTokens.CrimsonRed,
+                        topLeft = Offset((size.width - w) / 2, size.height - h - 9.dp.toPx()),
+                        size = Size(w, h),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
+                }
+            }
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name, color = ext.textPrimary, fontWeight = FontWeight.Medium)
+            Text(
+                "${submission.imageFileNames.size} 页 · ${timeLabel(submission.date)}" + if (wrong > 0) " · 错 $wrong 题" else "",
+                color = ext.textSecondary,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (submission.status == AnalysisStatus.DONE && submission.totalCount > 0) {
+                Text(
+                    "${submission.correctCount}/${submission.totalCount}",
+                    color = ext.textPrimary,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            StatusBadge(submission.status)
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ext.textSecondary.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+    }
+}
+
+/** 本次作业设置：科目和作业名 */
+@Composable
+private fun AssignmentDialog(subject: String, title: String, onDone: (String, String) -> Unit, onDismiss: () -> Unit) {
+    var s by remember { mutableStateOf(subject) }
+    var t by remember { mutableStateOf(title) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("本次作业", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("科目", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppConfig.quickSubjects.forEach { name ->
+                        SelectChip(name, selected = s.trim() == name, onClick = { s = name })
+                    }
+                }
+                OutlinedTextField(value = s, onValueChange = { s = it }, label = { Text("其他科目") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
-                    value = customSubjectDraft,
-                    onValueChange = { customSubjectDraft = it },
-                    label = { Text("科目名称（如：科学、物理）") },
+                    value = t,
+                    onValueChange = { t = it },
+                    label = { Text("作业名（可选）") },
+                    placeholder = { Text("默认「${Week.dayLabel()}作业」") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val clean = customSubjectDraft.trim()
-                        if (clean.isNotEmpty()) {
-                            AppConfig.defaultSubject = clean
-                        }
-                        showingCustomSubject = false
-                    }
-                ) {
-                    Text("确定")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingCustomSubject = false }) { Text("取消") }
+                Text("连拍时每份作业都会记上这个科目和作业名。", style = MaterialTheme.typography.labelMedium)
             }
-        )
-    }
+        },
+        confirmButton = { TextButton(onClick = { onDone(s, t) }) { Text("完成") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }

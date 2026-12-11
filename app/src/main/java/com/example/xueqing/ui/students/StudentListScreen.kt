@@ -69,202 +69,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 班级列表主页（暗夜星卷视觉版）：新建班级、查看人数、删除班级（同步清理关联照片文件）。
+ * 名单管理：添加、批量导入、调整连拍顺序、删除学生（从「学生」页右上角菜单进入）。
  */
-@Composable
-fun ClassListScreen(
-    dao: AppDao,
-    onOpenClass: (classGroupId: Long) -> Unit
-) {
-    val ext = LocalXueQingColors.current
-    val scope = rememberCoroutineScope()
-    val classes by dao.observeAllClasses().collectAsState(initial = emptyList())
-    val allStudents by dao.observeAllStudents().collectAsState(initial = emptyList())
-
-    var showingAdd by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var deletingGroup by remember { mutableStateOf<ClassGroupEntity?>(null) }
-
-    val countByClass = remember(allStudents) {
-        allStudents.groupingBy { it.classGroupId }.eachCount()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ext.pageBackground)
-            .statusBarsPadding()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "班级与学生",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = ext.textPrimary
-                )
-                Text(
-                    text = "管理班级名单 · 支持批量粘贴导入与连拍排序",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.textSecondary
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ext.chipBackground)
-                    .clickable {
-                        newName = ""
-                        showingAdd = true
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "新建班级",
-                    tint = ext.chipContent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = "新建",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = ext.chipContent
-                )
-            }
-        }
-
-        if (classes.isEmpty()) {
-            EmptyStateView(
-                icon = FlatIcons.Students,
-                title = "还没有班级",
-                description = "点右上角「新建」创建班级并导入学生名单"
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    XueQingCard(contentPadding = PaddingValues(vertical = 4.dp)) {
-                        classes.forEachIndexed { index, group ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenClass(group.id) }
-                                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StudentAvatar(name = group.name, seed = group.id, size = 38.dp)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = group.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ext.textPrimary
-                                    )
-                                    Text(
-                                        text = "${countByClass[group.id] ?: 0} 名学生 · 点击管理名单",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ext.textSecondary
-                                    )
-                                }
-                                IconButton(onClick = { deletingGroup = group }) {
-                                    Icon(
-                                        Icons.Default.DeleteOutline,
-                                        contentDescription = "删除班级",
-                                        tint = ext.textSecondary
-                                    )
-                                }
-                            }
-                            if (index < classes.lastIndex) {
-                                HorizontalDivider(
-                                    color = ext.subtleBorder,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showingAdd) {
-        AlertDialog(
-            onDismissRequest = { showingAdd = false },
-            title = { Text("新建班级", fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    label = { Text("班级名称（如：四年级 2 班）") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = newName.trim()
-                        if (trimmed.isNotEmpty()) {
-                            scope.launch {
-                                dao.insertClass(ClassGroupEntity(name = trimmed))
-                            }
-                        }
-                        showingAdd = false
-                    }
-                ) {
-                    Text("创建", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showingAdd = false }) { Text("取消") }
-            }
-        )
-    }
-
-    deletingGroup?.let { group ->
-        AlertDialog(
-            onDismissRequest = { deletingGroup = null },
-            title = { Text("删除「${group.name}」？", fontWeight = FontWeight.Bold) },
-            text = { Text("该班级下的学生、作业照片和周报将一并删除，无法恢复。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = group
-                        deletingGroup = null
-                        scope.launch(Dispatchers.IO) {
-                            val subs = dao.getSubmissionsByClass(target.id)
-                            subs.forEach { ImageStore.delete(it.imageFileNames) }
-                            dao.deleteClass(target)
-                        }
-                    }
-                ) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingGroup = null }) { Text("取消") }
-            }
-        )
-    }
-}
-
-/**
- * 班级内学生列表页：支持单个添加、批量粘贴名单导入、调整连拍顺序、删除学生。
- */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentListScreen(
     dao: AppDao,
@@ -328,7 +134,7 @@ fun StudentListScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ext.pageBackground),
-                title = { Text(group?.name ?: "学生", fontWeight = FontWeight.ExtraBold) },
+                title = { Text("${group?.name ?: "班级"} · 名单", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -519,7 +325,7 @@ fun StudentListScreen(
         AlertDialog(
             onDismissRequest = { deletingStudent = null },
             title = { Text("删除「${student.name}」？", fontWeight = FontWeight.Bold) },
-            text = { Text("该生的所有作业照片与学情周报将一并删除。") },
+            text = { Text("该生的所有作业照片与学情总结将一并删除。") },
             confirmButton = {
                 TextButton(
                     onClick = {

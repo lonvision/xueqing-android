@@ -1,5 +1,12 @@
 package com.example.xueqing.ui.submissions
 
+import com.example.xueqing.ui.components.AIStar
+import com.example.xueqing.ui.components.Hue
+import com.example.xueqing.ui.components.MistakeNumber
+import com.example.xueqing.ui.components.TagChip
+import com.example.xueqing.ui.components.percentText
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -263,6 +270,165 @@ fun SubmissionDetailScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 2. 批改操作区（未批改/失败/排队时突出展示，已批改时折叠为简洁重批入口）
+            item {
+                if (sub.status != AnalysisStatus.DONE) {
+                    XueQingCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (sub.status == AnalysisStatus.FAILED && !sub.errorMessage.isNullOrBlank()) {
+                                Text(
+                                    text = sub.errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+
+                            if (!sub.isGrading) {
+                                AiGradientButton(onClick = { AnalysisCoordinator.enqueue(sub.id) }) {
+                                    Icon(
+                                        imageVector = FlatIcons.Sparkle,
+                                        contentDescription = null,
+                                        tint = XueQingTokens.StarlightGold,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("AI 批改这份作业", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            if (sub.needsGrading) {
+                                OutlinedButton(
+                                    onClick = {
+                                        persistSubmission {
+                                            it.copy(
+                                                errorMessage = null,
+                                                statusRaw = AnalysisStatus.DONE.rawValue
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(FlatIcons.EditPen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("手动录入结果")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 百分比得分仪表盘卡 + 微调
+            if (sub.status == AnalysisStatus.DONE) {
+                item {
+                    XueQingCard {
+                        val wrongCount = (sub.totalCount - sub.correctCount).coerceAtLeast(0)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Column {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = "${sub.correctCount}",
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = ext.textPrimary
+                                    )
+                                    Text(
+                                        text = "/${sub.totalCount}",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = ext.textSecondary,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "正确率 ${percentText(sub.accuracy)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ext.textSecondary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    if (sub.reviewed) {
+                                        TagChip("已人工确认", Hue.sky, icon = Icons.Default.Verified)
+                                    } else {
+                                        TagChip("待确认", Hue.gold)
+                                    }
+                                }
+                                // 对错比例条：天蓝是对的，珊瑚红是错的
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .clip(CircleShape)
+                                        .background(ext.textPrimary.copy(alpha = 0.08f))
+                                ) {
+                                    if (sub.totalCount > 0) {
+                                        if (sub.correctCount > 0) {
+                                            Box(Modifier.weight(sub.correctCount.toFloat()).fillMaxHeight().background(Hue.skyBrushH))
+                                        }
+                                        if (wrongCount > 0) {
+                                            Box(Modifier.weight(wrongCount.toFloat()).fillMaxHeight().background(Hue.coralBrushH))
+                                        }
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth()) {
+                                    Text("对 ${sub.correctCount}", color = Hue.sky, style = MaterialTheme.typography.labelMedium)
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    Text(
+                                        if (mistakes.isNotEmpty()) "错 $wrongCount · 已记录 ${mistakes.size} 题" else "错 $wrongCount",
+                                        color = Hue.coral,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { confirmingRegrade = true }) {
+                                AIStar(size = 14.dp)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("重新 AI 批改", color = ext.chipContent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        HorizontalDivider(color = ext.subtleBorder)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        StepperRow(
+                            label = "题目总数",
+                            value = sub.totalCount,
+                            range = 0..300,
+                            onValueChange = { newTotal ->
+                                persistSubmission {
+                                    it.copy(
+                                        totalCount = newTotal,
+                                        correctCount = it.correctCount.coerceAtMost(newTotal)
+                                    )
+                                }
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        StepperRow(
+                            label = "正确题数",
+                            value = sub.correctCount,
+                            range = 0..sub.totalCount.coerceAtLeast(0),
+                            onValueChange = { newCorrect ->
+                                persistSubmission { it.copy(correctCount = newCorrect) }
+                            }
+                        )
+                    }
+                }
+
+            }
+
             // 1. 暗房画框式照片与红圈检视卡
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -449,138 +615,7 @@ fun SubmissionDetailScreen(
                 }
             }
 
-            // 2. 批改操作区（未批改/失败/排队时突出展示，已批改时折叠为简洁重批入口）
-            item {
-                if (sub.status != AnalysisStatus.DONE) {
-                    XueQingCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (sub.status == AnalysisStatus.FAILED && !sub.errorMessage.isNullOrBlank()) {
-                                Text(
-                                    text = sub.errorMessage.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-
-                            if (!sub.isGrading) {
-                                AiGradientButton(onClick = { AnalysisCoordinator.enqueue(sub.id) }) {
-                                    Icon(
-                                        imageVector = FlatIcons.Sparkle,
-                                        contentDescription = null,
-                                        tint = XueQingTokens.StarlightGold,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("AI 批改这份作业", color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            if (sub.needsGrading) {
-                                OutlinedButton(
-                                    onClick = {
-                                        persistSubmission {
-                                            it.copy(
-                                                errorMessage = null,
-                                                statusRaw = AnalysisStatus.DONE.rawValue
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Icon(FlatIcons.EditPen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("手动录入结果")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. 百分比得分仪表盘卡 + 微调
             if (sub.status == AnalysisStatus.DONE) {
-                item {
-                    XueQingCard {
-                        val pctText = sub.accuracy?.let { String.format(Locale.CHINA, "%.0f%%", it * 100.0) } ?: "-"
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(XueQingTokens.BarIndigoStart, XueQingTokens.BarIndigoEnd)
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = pctText,
-                                    color = Color.White,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 15.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "本次得分（可微调）",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ext.textSecondary
-                                )
-                                Text(
-                                    text = "正确 ${sub.correctCount} / 共 ${sub.totalCount} 题",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = ext.textPrimary
-                                )
-                            }
-                            TextButton(onClick = { confirmingRegrade = true }) {
-                                Icon(
-                                    imageVector = FlatIcons.Sparkle,
-                                    contentDescription = null,
-                                    tint = ext.chipContent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("重批", color = ext.chipContent, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        HorizontalDivider(color = ext.subtleBorder)
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        StepperRow(
-                            label = "题目总数",
-                            value = sub.totalCount,
-                            range = 0..300,
-                            onValueChange = { newTotal ->
-                                persistSubmission {
-                                    it.copy(
-                                        totalCount = newTotal,
-                                        correctCount = it.correctCount.coerceAtMost(newTotal)
-                                    )
-                                }
-                            }
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        StepperRow(
-                            label = "正确题数",
-                            value = sub.correctCount,
-                            range = 0..sub.totalCount.coerceAtLeast(0),
-                            onValueChange = { newCorrect ->
-                                persistSubmission { it.copy(correctCount = newCorrect) }
-                            }
-                        )
-                    }
-                }
-
                 // 4. 珊瑚红左边框错题卡片列表
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -644,29 +679,17 @@ fun SubmissionDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(7.dp))
-                                                .background(XueQingTokens.CrimsonRed)
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                        ) {
-                                            Text(
-                                                text = if (m.no.isBlank()) "错题" else "第 ${m.no} 题",
-                                                color = Color.White,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                        MistakeNumber(m.no.ifBlank { "?" })
 
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(7.dp))
-                                                .background(XueQingTokens.StarlightAmber.copy(alpha = 0.16f))
+                                                .background(Hue.colorForErrorType(m.type).copy(alpha = 0.14f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                         ) {
                                             Text(
                                                 text = m.type.ifBlank { "未分类" },
-                                                color = XueQingTokens.StarlightAmber,
+                                                color = Hue.colorForErrorType(m.type),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -818,7 +841,7 @@ fun SubmissionDetailScreen(
                                         persistSubmission { it.copy(reviewed = checked) }
                                     },
                                     colors = SwitchDefaults.colors(
-                                        checkedTrackColor = XueQingTokens.EmeraldGreen,
+                                        checkedTrackColor = Hue.accent,
                                         checkedThumbColor = Color.White
                                     )
                                 )

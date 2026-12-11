@@ -62,7 +62,8 @@ import com.example.xueqing.ui.theme.XueQingTokens
  */
 @Composable
 fun SettingsScreen(
-    onOpenProviders: () -> Unit
+    onOpenProviders: () -> Unit,
+    onOpenOcrTest: () -> Unit
 ) {
     val ext = LocalXueQingColors.current
     val providers by ProviderStore.providers.collectAsState()
@@ -74,6 +75,7 @@ fun SettingsScreen(
     val autoAnalyze by AppConfig.autoAnalyzeFlow.collectAsState()
     val errorTypes by AppConfig.errorTypesFlow.collectAsState()
     val themeMode by AppConfig.themeModeFlow.collectAsState()
+    val ocrEngineRaw by AppConfig.ocrEngineFlow.collectAsState()
 
     var newType by remember { mutableStateOf("") }
 
@@ -269,7 +271,7 @@ fun SettingsScreen(
                                         tint = ext.textSecondary,
                                         modifier = Modifier.size(14.dp)
                                     )
-                                    Text("学情周报撰写", style = MaterialTheme.typography.labelSmall, color = ext.textSecondary)
+                                    Text("学情总结撰写", style = MaterialTheme.typography.labelSmall, color = ext.textSecondary)
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
@@ -297,7 +299,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         DropdownSelector(
-                            label = "周报生成选用",
+                            label = "学情总结选用",
                             options = providers,
                             selected = reportProvider,
                             optionLabel = { it.name },
@@ -346,7 +348,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "批改作业需要支持图片的模型；周报只处理文字，可以选更便宜的服务。",
+                        text = "批改作业需要支持图片的模型；学情总结只处理文字，可以选更便宜的服务。",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textSecondary,
                         modifier = Modifier.padding(horizontal = 6.dp)
@@ -385,8 +387,55 @@ fun SettingsScreen(
                         text = if (autoAnalyze) {
                             "拍完每份作业会立即加入 AI 批改队列。"
                         } else {
-                            "拍完只保存照片。需要时在作业详情、今日列表、学生页或报告页点「AI 批改」，也可以手动录入结果。"
+                            "拍完只保存照片。需要时在作业详情、今日列表、学生页或学情页点「AI 批改」，也可以手动录入结果。"
                         },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ext.textSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+                }
+            }
+
+            // 本机文字识别
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    XueQingCard {
+                        Text(
+                            text = "本机文字识别",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ext.chipContent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.example.xueqing.service.ocr.OcrEngine.entries.forEach { engine ->
+                                com.example.xueqing.ui.components.SelectChip(
+                                    text = engine.label,
+                                    selected = ocrEngineRaw == engine.raw,
+                                    onClick = { AppConfig.ocrEngine = engine.raw }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenOcrTest)
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "文字识别测试",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = ext.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("›", style = MaterialTheme.typography.titleLarge, color = ext.textSecondary)
+                        }
+                    }
+                    Text(
+                        text = "用于导入照片时自动识别科目，全部在手机上完成，不联网、不花 API 费用。" +
+                            com.example.xueqing.service.ocr.OcrEngine.fromRaw(ocrEngineRaw).detail + "。",
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.textSecondary,
                         modifier = Modifier.padding(horizontal = 6.dp)

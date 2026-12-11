@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.example.xueqing.data.SubmissionEntity
 import com.example.xueqing.data.WeeklyReportEntity
 import com.example.xueqing.data.imageFileNames
+import com.example.xueqing.data.period
 import com.example.xueqing.data.status
 import com.example.xueqing.model.AnalysisStatus
 import com.example.xueqing.model.Week
@@ -249,11 +250,11 @@ fun StudentAvatar(
 @Composable
 fun StatusBadge(status: AnalysisStatus, modifier: Modifier = Modifier) {
     val color = when (status) {
-        AnalysisStatus.UNANALYZED -> XueQingTokens.StarlightAmber
-        AnalysisStatus.PENDING -> Color(0xFF94A3B8)
-        AnalysisStatus.ANALYZING -> Color(0xFF3B82F6)
-        AnalysisStatus.DONE -> XueQingTokens.EmeraldGreen
-        AnalysisStatus.FAILED -> XueQingTokens.BarCoralEnd
+        AnalysisStatus.UNANALYZED -> Hue.gold
+        AnalysisStatus.PENDING -> Hue.neutral
+        AnalysisStatus.ANALYZING -> Hue.indigo
+        AnalysisStatus.DONE -> Hue.sky
+        AnalysisStatus.FAILED -> Hue.coral
     }
 
     Row(
@@ -391,7 +392,7 @@ fun StatTile(
 }
 
 /**
- * 周报正文展示组件（顶部融合暗夜星卷统计头部）
+ * 学情总结正文展示组件（顶部融合暗夜星卷统计头部）
  */
 @Composable
 fun ReportContentCard(
@@ -411,14 +412,14 @@ fun ReportContentCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${studentName.ifBlank { "学生" }} · 学情周报",
+                        text = "${studentName.ifBlank { "学生" }} · 学情总结",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = Week.label(report.weekStart),
+                        text = "${report.period.label}（共 ${report.period.dayCount} 天）",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFC7D2FE)
                     )

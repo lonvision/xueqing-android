@@ -63,9 +63,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import android.net.Uri
+import com.example.xueqing.data.period
+import com.example.xueqing.model.AppConfig
+import com.example.xueqing.model.PeriodPreset
+import com.example.xueqing.ui.capture.PhotoImportDialog
+import com.example.xueqing.ui.components.Hue
 
 /**
- * 学生详情页（暗夜星卷视觉版）：本周学情卡片、一键生成本周报告、历史报告与作业记录。
+ * 学生详情页：所选时间段的学情卡、AI 一键生成学情总结、从相册导入作业、历史总结与作业记录。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,9 +96,18 @@ fun StudentDetailScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var deletingSubmission by remember { mutableStateOf<SubmissionEntity?>(null) }
 
-    val thisWeekStart = remember { Week.start() }
-    val thisWeekStats = remember(submissions, thisWeekStart) {
-        ReportGenerator.stats(ReportGenerator.filterSubmissions(submissions, thisWeekStart))
+    // 和「学情」页共用的时间段
+    val preset by AppConfig.summaryPresetFlow.collectAsState()
+    val customRange by AppConfig.customRangeFlow.collectAsState()
+    val period = remember(preset, customRange) { preset.period(customRange.first, customRange.second) }
+    val periodTitle = if (preset == PeriodPreset.CUSTOM) period.label else "${preset.label} · ${period.label}"
+    val thisWeekStats = remember(submissions, period) {
+        ReportGenerator.stats(ReportGenerator.filterSubmissions(submissions, period))
+    }
+    val hasReport = reports.any { it.period == period }
+    var importUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
+        if (uris.isNotEmpty()) importUris = uris
     }
 
     Scaffold(
@@ -119,7 +138,7 @@ fun StudentDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "本周学情",
+                            text = periodTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = Color(0xFFC7D2FE),
                             fontWeight = FontWeight.SemiBold,
@@ -139,23 +158,25 @@ fun StudentDetailScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatTile(
-                            title = "本周正确率",
+                            title = "正确率",
                             value = thisWeekStats.accuracyText,
                             darkTranslucent = true,
                             highlightValueColor = XueQingTokens.StarlightGold,
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("时间段在「学情」页切换", style = MaterialTheme.typography.labelSmall, color = Color(0xFF94A3B8))
+                    Spacer(modifier = Modifier.height(10.dp))
                     AiGradientButton(
                         onClick = {
                             val s = student ?: return@AiGradientButton
                             generating = true
                             scope.launch {
                                 try {
-                                    ReportGenerator.generate(s, Week.start(), dao)
+                                    ReportGenerator.generate(s, period, dao)
                                 } catch (e: Exception) {
-                                    errorText = e.message ?: "生成报告失败"
+                                    errorText = e.message ?: "生成学情总结失败"
                                 } finally {
                                     generating = false
                                 }
@@ -179,7 +200,7 @@ fun StudentDetailScreen(
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("生成本周学情报告", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(if (hasReport) "重新生成学情总结" else "生成学情总结", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -189,7 +210,7 @@ fun StudentDetailScreen(
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "历史报告",
+                            text = "历史学情总结",
                             style = MaterialTheme.typography.labelLarge,
                             color = ext.textSecondary,
                             fontWeight = FontWeight.Bold,
@@ -205,7 +226,7 @@ fun StudentDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = Week.label(report.weekStart),
+                                        text = report.period.label,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
                                         color = ext.textPrimary,
@@ -215,7 +236,7 @@ fun StudentDetailScreen(
                                         text = String.format(Locale.CHINA, "%.0f%%", report.accuracy * 100.0),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                         fontWeight = FontWeight.Bold,
-                                        color = XueQingTokens.EmeraldGreen
+                                        color = Hue.sky
                                     )
                                 }
                                 if (index < reports.lastIndex) {
@@ -225,6 +246,22 @@ fun StudentDetailScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            item {
+                XueQingCard(
+                    modifier = Modifier.clickable {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = Hue.sky)
+                        Column {
+                            Text("从相册导入作业", fontWeight = FontWeight.Bold, color = ext.textPrimary, style = MaterialTheme.typography.bodyMedium)
+                            Text("自动识别拍摄日期和科目，同一天的照片合成一份", color = ext.textSecondary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -320,6 +357,16 @@ fun StudentDetailScreen(
             dismissButton = {
                 TextButton(onClick = { deletingSubmission = null }) { Text("取消") }
             }
+        )
+    }
+
+    val importStudent = student
+    if (importUris.isNotEmpty() && importStudent != null) {
+        PhotoImportDialog(
+            dao = dao,
+            student = importStudent,
+            uris = importUris,
+            onDismiss = { importUris = emptyList() }
         )
     }
 

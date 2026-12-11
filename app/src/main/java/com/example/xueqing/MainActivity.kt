@@ -36,7 +36,8 @@ import com.example.xueqing.ui.reports.ReportDetailScreen
 import com.example.xueqing.ui.reports.ReportsHomeScreen
 import com.example.xueqing.ui.settings.ProviderListScreen
 import com.example.xueqing.ui.settings.SettingsScreen
-import com.example.xueqing.ui.students.ClassListScreen
+import com.example.xueqing.ui.students.StudentsHomeScreen
+import com.example.xueqing.ui.settings.OcrTestScreen
 import com.example.xueqing.ui.students.StudentDetailScreen
 import com.example.xueqing.ui.students.StudentListScreen
 import com.example.xueqing.ui.submissions.SubmissionDetailScreen
@@ -50,14 +51,14 @@ private data class RootTab(
 )
 
 private val rootTabs = listOf(
-    RootTab("capture", "拍作业", FlatIcons.Camera),
-    RootTab("classes", "学生", FlatIcons.Students),
-    RootTab("reports", "报告", FlatIcons.Reports),
+    RootTab("capture", "今日", FlatIcons.Camera),
+    RootTab("students", "学生", FlatIcons.Students),
+    RootTab("reports", "学情", FlatIcons.Reports),
     RootTab("settings", "设置", FlatIcons.Settings)
 )
 
 /**
- * 学情助手主 Activity，承载极简扁平化四大功能 Tab 与子页面导航栈。
+ * 学情助手主 Activity：今日 / 学生 / 学情 / 设置 四个 Tab 与子页面导航栈（与 iOS 版一致）。
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,10 +143,10 @@ private fun XueQingRootApp(dao: AppDao) {
             composable("capture") {
                 CaptureHomeScreen(
                     dao = dao,
-                    onStartBatchCapture = { classId, subject, title ->
+                    onStartBatchCapture = { classId, subject, title, start ->
                         val encSub = Uri.encode(subject)
                         val encTitle = Uri.encode(title)
-                        navController.navigate("batch_capture/$classId?subject=$encSub&title=$encTitle")
+                        navController.navigate("batch_capture/$classId?subject=$encSub&title=$encTitle&start=$start")
                     },
                     onOpenSubmission = { subId ->
                         navController.navigate("submission_detail/$subId")
@@ -154,11 +155,12 @@ private fun XueQingRootApp(dao: AppDao) {
             }
 
             composable(
-                route = "batch_capture/{classId}?subject={subject}&title={title}",
+                route = "batch_capture/{classId}?subject={subject}&title={title}&start={start}",
                 arguments = listOf(
                     navArgument("classId") { type = NavType.LongType },
                     navArgument("subject") { type = NavType.StringType; defaultValue = "数学" },
-                    navArgument("title") { type = NavType.StringType; defaultValue = "日常作业" }
+                    navArgument("title") { type = NavType.StringType; defaultValue = "日常作业" },
+                    navArgument("start") { type = NavType.IntType; defaultValue = 0 }
                 )
             ) { entry ->
                 val classId = entry.arguments?.getLong("classId") ?: 0L
@@ -169,16 +171,16 @@ private fun XueQingRootApp(dao: AppDao) {
                     classGroupId = classId,
                     subject = subject,
                     title = title,
+                    startIndex = entry.arguments?.getInt("start") ?: 0,
                     onClose = { navController.popBackStack() }
                 )
             }
 
-            composable("classes") {
-                ClassListScreen(
+            composable("students") {
+                StudentsHomeScreen(
                     dao = dao,
-                    onOpenClass = { classId ->
-                        navController.navigate("class_students/$classId")
-                    }
+                    onOpenStudent = { studentId -> navController.navigate("student_detail/$studentId") },
+                    onManageRoster = { classId -> navController.navigate("class_students/$classId") }
                 )
             }
 
@@ -250,10 +252,13 @@ private fun XueQingRootApp(dao: AppDao) {
 
             composable("settings") {
                 SettingsScreen(
-                    onOpenProviders = {
-                        navController.navigate("providers")
-                    }
+                    onOpenProviders = { navController.navigate("providers") },
+                    onOpenOcrTest = { navController.navigate("ocr_test") }
                 )
+            }
+
+            composable("ocr_test") {
+                OcrTestScreen(onBack = { navController.popBackStack() })
             }
 
             composable("providers") {

@@ -47,7 +47,7 @@ import com.example.xueqing.ui.theme.LocalXueQingColors
 import kotlinx.coroutines.launch
 
 /**
- * 周报详情页（暗夜星卷视觉版）：预览周报卡片、二次编辑正文、一键导出高清 PDF 并分享。
+ * 学情总结详情页：预览总结卡片、二次编辑正文、一键导出高清 PDF 并分享。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +82,7 @@ fun ReportDetailScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = ext.pageBackground),
-                title = { Text(student?.name ?: "学情周报", fontWeight = FontWeight.ExtraBold) },
+                title = { Text("学情总结", fontWeight = FontWeight.ExtraBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -166,7 +166,7 @@ fun ReportDetailScreen(
             if (editing) {
                 XueQingCard {
                     Text(
-                        text = "编辑报告正文",
+                        text = "编辑总结正文",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = ext.chipContent

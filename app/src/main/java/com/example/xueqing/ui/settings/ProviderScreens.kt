@@ -135,7 +135,7 @@ fun ProviderListScreen(
                             providers.forEachIndexed { idx, provider ->
                                 val roles = buildList {
                                     if (activeAnalysisId == provider.id) add("批改")
-                                    if (activeReportId == provider.id) add("周报")
+                                    if (activeReportId == provider.id) add("学情总结")
                                 }
                                 Row(
                                     modifier = Modifier

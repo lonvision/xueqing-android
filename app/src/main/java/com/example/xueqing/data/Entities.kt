@@ -77,7 +77,9 @@ data class SubmissionEntity(
 )
 
 /**
- * 学情周报表（所属学生删除时级联删除）
+ * 学情总结表（所属学生删除时级联删除）。
+ * 表名沿用 weekly_reports；weekStart 是时间段第一天 0 点，periodEnd 是最后一天的第二天 0 点
+ * （旧版本的周报 periodEnd 为空，按一周算）。
  */
 @Entity(
     tableName = "weekly_reports",
@@ -96,6 +98,7 @@ data class WeeklyReportEntity(
     val id: Long = 0,
     val studentId: Long,
     val weekStart: Long,
+    val periodEnd: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val submissionCount: Int = 0,
     val accuracy: Double = 0.0,
@@ -104,6 +107,9 @@ data class WeeklyReportEntity(
 )
 
 // MARK: - 实体便捷扩展属性与转换工具
+
+val WeeklyReportEntity.period: com.example.xueqing.model.SummaryPeriod
+    get() = com.example.xueqing.model.SummaryPeriod.fromRange(weekStart, periodEnd)
 
 val SubmissionEntity.status: AnalysisStatus
     get() = AnalysisStatus.fromRaw(statusRaw)

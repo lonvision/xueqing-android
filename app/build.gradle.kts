@@ -14,9 +14,14 @@ android {
         minSdk = 26
         targetSdk = 35
         val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-        val ciVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.1.0"
+        val ciVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "0.3.0"
         versionCode = ciVersionCode
         versionName = ciVersionName
+
+        // 只打包手机常用的 ARM 架构，避免 ONNX Runtime / ML Kit 的原生库让安装包过大
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         vectorDrawables {
             useSupportLibrary = true
@@ -67,6 +72,11 @@ android {
         buildConfig = true
     }
 
+    // assets 里的 PaddleOCR 模型不压缩，读取更快
+    androidResources {
+        noCompress += listOf("onnx")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -98,4 +108,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.onnxruntime.android)
+    implementation(libs.mlkit.text.chinese)
 }

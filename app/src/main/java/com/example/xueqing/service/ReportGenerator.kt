@@ -21,7 +21,9 @@ import com.example.xueqing.data.status
 import com.example.xueqing.model.AIRole
 import com.example.xueqing.model.AnalysisStatus
 import com.example.xueqing.model.AppConfig
+import com.example.xueqing.model.SummaryPeriod
 import com.example.xueqing.model.Week
+import com.example.xueqing.data.period
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -58,18 +60,21 @@ data class WeeklyStats(
         }
 }
 
-class ReportEmptyException : Exception("这一周还没有已批改的作业。请先 AI 批改或手动录入结果。")
+class ReportEmptyException : Exception("这段时间还没有已批改的作业。请先 AI 批改或手动录入结果，或者换一个时间段。")
 
 /**
- * 学情周报统计与 AI 报告生成器
+ * 学情总结统计与 AI 生成器（时间段可自定义）
  */
 object ReportGenerator {
 
-    fun filterSubmissions(submissions: List<SubmissionEntity>, weekStart: Long): List<SubmissionEntity> {
+    fun filterSubmissions(submissions: List<SubmissionEntity>, period: SummaryPeriod): List<SubmissionEntity> {
         return submissions
-            .filter { it.status == AnalysisStatus.DONE && Week.contains(it.date, weekStart) }
+            .filter { it.status == AnalysisStatus.DONE && period.contains(it.date) }
             .sortedBy { it.date }
     }
+
+    fun filterSubmissions(submissions: List<SubmissionEntity>, weekStart: Long): List<SubmissionEntity> =
+        filterSubmissions(submissions, SummaryPeriod.week(weekStart))
 
     fun stats(subs: List<SubmissionEntity>): WeeklyStats {
         var total = 0
@@ -101,45 +106,47 @@ object ReportGenerator {
     }
 
     /**
-     * 生成（或覆盖）某个学生某一周的学情周报。
-     * 隐私保证：不把学生真实姓名发给 AI，报告标题在本机拼接姓名。
+     * 生成（或覆盖）某个学生某个时间段的学情总结。
+     * 隐私保证：不把学生真实姓名发给 AI，标题在本机拼接姓名。
      */
     suspend fun generate(
         student: StudentEntity,
-        weekStart: Long,
+        period: SummaryPeriod,
         dao: AppDao
     ): WeeklyReportEntity {
-        val normalizedWeek = Week.start(weekStart)
         val allStudentSubs = dao.getSubmissionsByStudent(student.id)
-        val subs = filterSubmissions(allStudentSubs, normalizedWeek)
+        val subs = filterSubmissions(allStudentSubs, period)
         if (subs.isEmpty()) throw ReportEmptyException()
 
-        val weekStats = stats(subs)
-        val lastWeekSubs = filterSubmissions(allStudentSubs, Week.shift(normalizedWeek, -1))
-        val lastWeekStats = stats(lastWeekSubs)
+        val periodStats = stats(subs)
+        val previous = period.previous
+        val beforeStats = stats(filterSubmissions(allStudentSubs, previous))
 
         val audience = AppConfig.audience
         val callName = if (audience == "家长") "孩子" else "该生"
+        val limit = if (period.dayCount > 14) 600 else 400
         val system = """
-你是一名${AppConfig.grade}老师，需要根据学生一周的作业批改记录撰写学情周报，读者是$audience。
+你是一名${AppConfig.grade}老师，需要根据学生在一段时间内的作业批改记录撰写学情总结，读者是$audience。
 要求：
 - 只依据提供的数据，不要编造没有出现的题目或表现；
 - 称呼学生为“$callName”，不要出现真实姓名；
 - 使用以下小标题，纯文本输出，不要使用 Markdown 符号：
-  【本周概况】【做得好的地方】【需要加强】【典型错题】【下周建议】
-- 语气真诚、具体、有建设性，全文 400 字以内。
+  【总体情况】【做得好的地方】【需要加强】【典型错题】【接下来的建议】
+- 时间段较长时，注意描述前后变化趋势；
+- 语气真诚、具体、有建设性，全文 $limit 字以内。
         """.trimIndent()
 
         val lines = mutableListOf<String>()
+        lines.add("统计时间：${period.label}，共 ${period.dayCount} 天。")
         lines.add(
-            "本周共 ${weekStats.submissionCount} 次作业，合计 ${weekStats.total} 题，" +
-                "正确 ${weekStats.correct} 题，正确率 ${weekStats.accuracyText}。"
+            "这段时间共 ${periodStats.submissionCount} 次作业，合计 ${periodStats.total} 题，" +
+                "正确 ${periodStats.correct} 题，正确率 ${periodStats.accuracyText}。"
         )
-        if (lastWeekStats.submissionCount > 0) {
-            lines.add("上周正确率 ${lastWeekStats.accuracyText}（${lastWeekStats.submissionCount} 次作业）。")
+        if (beforeStats.submissionCount > 0) {
+            lines.add("之前同样长度的时间段（${previous.label}）正确率 ${beforeStats.accuracyText}（${beforeStats.submissionCount} 次作业）。")
         }
-        if (weekStats.detailText.isNotEmpty()) {
-            lines.add(weekStats.detailText)
+        if (periodStats.detailText.isNotEmpty()) {
+            lines.add(periodStats.detailText)
         }
         lines.add("\n逐次记录：")
         for (sub in subs) {
@@ -161,20 +168,18 @@ object ReportGenerator {
             text = lines.joinToString("\n")
         ).trim()
 
-        // 同一周只保留一份报告
-        val existingReports = dao.getReportsByStudent(student.id)
-        for (old in existingReports) {
-            if (Week.isSameWeek(old.weekStart, normalizedWeek)) {
-                dao.deleteReport(old)
-            }
+        // 同一时间段只保留一份
+        for (old in dao.getReportsByStudent(student.id)) {
+            if (old.period == period) dao.deleteReport(old)
         }
 
         val report = WeeklyReportEntity(
             studentId = student.id,
-            weekStart = normalizedWeek,
-            submissionCount = weekStats.submissionCount,
-            accuracy = weekStats.accuracy ?: 0.0,
-            statsText = weekStats.detailText,
+            weekStart = period.start,
+            periodEnd = period.end,
+            submissionCount = periodStats.submissionCount,
+            accuracy = periodStats.accuracy ?: 0.0,
+            statsText = periodStats.detailText,
             content = content
         )
         val newId = dao.insertReport(report)
@@ -183,7 +188,7 @@ object ReportGenerator {
 }
 
 /**
- * 将学情周报渲染为高清 PDF（单页自适应长图式排版，与 iOS 版一致），方便直接分享给微信/家长。
+ * 将学情总结渲染为高清 PDF（单页自适应长图式排版，与 iOS 版一致），方便直接分享给微信/家长。
  */
 object ReportPdfExporter {
 
@@ -223,8 +228,8 @@ object ReportPdfExporter {
             textSize = 15f
         }
 
-        val titleLayout = buildStaticLayout("$studentName · 学情周报", titlePaint, contentWidth)
-        val weekLayout = buildStaticLayout(Week.label(report.weekStart), subTitlePaint, contentWidth)
+        val titleLayout = buildStaticLayout("$studentName · 学情总结", titlePaint, contentWidth)
+        val weekLayout = buildStaticLayout(report.period.label + "（共 ${report.period.dayCount} 天）", subTitlePaint, contentWidth)
         val statsLayout = if (report.statsText.isNotBlank()) {
             buildStaticLayout(report.statsText, statsPaint, contentWidth, lineSpacingExtra = 4f)
         } else {
@@ -291,7 +296,7 @@ object ReportPdfExporter {
             pdf.finishPage(page)
 
             val safeName = studentName.ifBlank { "学生" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            val fileName = "$safeName-${Week.fileLabel(report.weekStart)}-学情周报.pdf"
+            val fileName = "$safeName-${report.period.fileLabel}-学情总结.pdf"
             val dir = File(context.cacheDir, "reports").apply { mkdirs() }
             val outFile = File(dir, fileName)
             FileOutputStream(outFile).use { pdf.writeTo(it) }
@@ -308,7 +313,7 @@ object ReportPdfExporter {
     ) {
         val file = makePdfFile(context, report, studentName)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val title = "${studentName.ifBlank { "学生" }} · 学情周报"
+        val title = "${studentName.ifBlank { "学生" }} · 学情总结"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
