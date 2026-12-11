@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 /**
  * 名单管理：添加、批量导入、调整连拍顺序、删除学生（从「学生」页右上角菜单进入）。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudentListScreen(
     dao: AppDao,
